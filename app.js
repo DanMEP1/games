@@ -45,13 +45,16 @@
   }
   function showRoom() { $('lobby').hidden = true; $('room').hidden = false; window.scrollTo(0, 0); }
 
+  function stopTimers() { if (S) { clearTimeout(S.patrol); clearTimeout(S.tTimeout); } }
   function leave() {
+    stopTimers();
     if (S && S.peer) { try { S.peer.destroy(); } catch (e) { /* ignore */ } }
     S = null; R.reset();
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     showLobby();
   }
   function fail(msg) {
+    stopTimers();
     if (S && S.peer) { try { S.peer.destroy(); } catch (e) { /* ignore */ } }
     S = null; R.reset();
     showLobby(msg);
@@ -72,6 +75,7 @@
     const s = S = {
       role: 'host', gameId: id, code, peer, state: G[id].init(), guest: null,
       mods: [], uid: 0, hist: [], announce: true, admins: new Set(), pending: new Map(), fails: new Map(), ready: false,
+      teacher: null, tTimeout: 0, patrol: 0, deadline: 0, moves: 0, lastMoves: -1,
     };
     R.reset();
     peer.on('open', () => { if (S !== s) return; s.ready = true; showRoom(); refresh(); });
@@ -100,8 +104,9 @@
     const snap = snapshot();
     const e = g.move(S.state, seat, m);
     if (e) { S.state = JSON.parse(snap); return e; }
-    M.after(S.gameId, S.state, seat);
+    M.after(S.gameId, S.state, seat, S.mods);
     pushHist(snap);
+    S.moves++;
     commit();
     return null;
   }
@@ -109,16 +114,117 @@
   function restart() {
     S.state = G[S.gameId].init();
     S.hist = [];
+    S.moves++;
     R.reset();
     commit();
   }
 
-  function commit() { refresh(); sendGuest(); sendAdmins(); }
+  function commit() { syncTimers(); refresh(); sendGuest(); sendAdmins(); }
+
+  const timerMod = () => S.mods.find((m) => m.id === 'timer');
+
+  /* Что видит игрок: состояние партии + модификаторы + таймер хода + тревога про учителя. */
+  function hostView(seat) {
+    const hide = [0, 1].map((q) => !!(S.teacher && S.teacher.hidden[q]));
+    const v = M.view(S.gameId, S.state, seat, S.mods, { announce: S.announce, hide });
+    const now = Date.now();
+    if (S.deadline) v.timer = { ms: Math.max(0, S.deadline - now), seat: S.state.turn };
+    if (S.teacher) v.teacher = { ms: Math.max(0, S.teacher.until - now), hidden: S.teacher.hidden[seat] };
+    return v;
+  }
 
   function sendGuest() {
     if (!S.guest || !S.guest.open) return;
-    S.guest.send({ t: 'state', seat: GUEST, v: M.view(S.gameId, S.state, GUEST, S.mods, { announce: S.announce }) });
+    S.guest.send({ t: 'state', seat: GUEST, v: hostView(GUEST) });
   }
+  function noteGuest(text) { if (S.guest && S.guest.open) S.guest.send({ t: 'note', text }); }
+
+  /* ---------- «Учитель идёт!» ---------- */
+  function startTeacher(limit, penalty) {
+    if (S.teacher) return 'Учитель уже рядом';
+    const s = S;
+    s.teacher = { until: Date.now() + limit * 1000, limit, penalty, hidden: [false, false] };
+    s.tTimeout = setTimeout(() => endTeacher(s), limit * 1000);
+    return null;
+  }
+
+  function endTeacher(s) {
+    if (S !== s || !s.teacher) return;
+    const t = s.teacher;
+    s.teacher = null; s.tTimeout = 0;
+    const online = [true, !!(s.guest && s.guest.open)];
+    const lines = [];
+    [0, 1].forEach((p) => {
+      if (!online[p] || t.hidden[p]) return;
+      const r = M.penalty(s.gameId, s.state, p, t.penalty);
+      lines.push(M.seatName(s.gameId, p) + ' не успел спрятать карты' + (r ? ': ' + r : ''));
+    });
+    const text = 'Учитель прошёл. ' + (lines.length ? lines.join('. ') : 'Все успели спрятать карты');
+    s.moves++;
+    toast(text); noteGuest(text);
+    commit();
+  }
+
+  function hideCards(seat) {
+    if (!S.teacher || S.teacher.hidden[seat]) return;
+    S.teacher.hidden[seat] = true;
+    commit();
+  }
+
+  /* ---------- таймеры: ход на время и патруль учителя ---------- */
+  function syncTimers() {
+    const tm = timerMod();
+    const playing = !!(S.guest && S.guest.open) && !S.state.over && !(S.gameId === 'bs' && S.state.phase !== 'play');
+    if (tm && playing) {
+      if (S.lastMoves !== S.moves || !S.deadline) { S.deadline = Date.now() + tm.params.sec * 1000; S.lastMoves = S.moves; }
+    } else { S.deadline = 0; S.lastMoves = -1; }
+
+    const pm = S.mods.find((m) => m.id === 'teacher_patrol');
+    if (!pm && S.patrol) { clearTimeout(S.patrol); S.patrol = 0; }
+    if (pm && !S.teacher && !S.patrol) {
+      const s = S;
+      s.patrol = setTimeout(() => {
+        if (S !== s) return;
+        s.patrol = 0;
+        const mod = s.mods.find((m) => m.id === 'teacher_patrol');
+        const busy = !mod || s.teacher || s.state.over || !(s.guest && s.guest.open);
+        if (!busy) { startTeacher(mod.params.limit, mod.params.penalty); commit(); } else syncTimers();
+      }, pm.params.every * 1000 * (0.5 + Math.random()));
+    }
+  }
+
+  function autoplay() {
+    const tm = timerMod();
+    S.deadline = Date.now() + (tm ? tm.params.sec : 30) * 1000;
+    const s = S.state, p = s.turn, m = M.autoMove(S.gameId, s);
+    if (!m || M.guard(S.gameId, s, p, m, S.mods)) return;
+    const snap = snapshot();
+    const e = G[S.gameId].move(s, p, m);
+    if (e) { S.state = JSON.parse(snap); return; }
+    M.after(S.gameId, s, p, S.mods);
+    pushHist(snap);
+    S.moves++;
+    const text = 'Время вышло: за игрока «' + M.seatName(S.gameId, p) + '» сходил компьютер';
+    toast(text); noteGuest(text);
+    commit();
+  }
+
+  /* Раз в четверть секунды: цифры на экране и просроченный ход. */
+  function tick() {
+    if (!S || !S.gameId) return;
+    const now = Date.now();
+    const tl = $('timerLine');
+    if (S.timerEnd) {
+      tl.hidden = false;
+      const left = Math.max(0, Math.ceil((S.timerEnd - now) / 1000));
+      const mine = S.role !== 'local' && S.timerSeat === (S.role === 'host' ? HOST : S.seat);
+      tl.textContent = (mine ? 'Ваше время: ' : 'Время соперника: ') + left + ' с';
+      tl.className = 'timer' + (left <= 5 ? ' low' : '');
+    } else tl.hidden = true;
+    if (S.alertEnd) $('alertTime').textContent = Math.max(0, Math.ceil((S.alertEnd - now) / 1000)) + ' с';
+    if (S.role === 'host' && S.deadline && now >= S.deadline) autoplay();
+  }
+  setInterval(tick, 250);
 
   function hostData(conn, d) {
     if (!d || typeof d !== 'object') return;
@@ -138,6 +244,9 @@
       }
       case 'rematch':
         if (conn === S.guest && S.state.over) restart();
+        break;
+      case 'hide':
+        if (conn === S.guest) hideCards(GUEST);
         break;
       case 'admin-hello': adminHello(conn); break;
       case 'admin-auth': adminAuth(conn, d); break;
@@ -215,9 +324,10 @@
         }
         const n = M.normalize(S.gameId, d.id, d.params);
         if (n.error) { err = n.error; break; }
+        if (d.id === 'teacher_now') { err = startTeacher(n.params.limit, n.params.penalty); break; }
         const snap = snapshot();
         err = M.run(S.gameId, S.state, d.id, n.params);
-        if (err) S.state = JSON.parse(snap); else pushHist(snap);
+        if (err) S.state = JSON.parse(snap); else { pushHist(snap); S.moves++; }
         break;
       }
       case 'announce': S.announce = !!d.on; break;
@@ -267,6 +377,7 @@
     } else if (d.t === 'state') {
       s.v = d.v; s.seat = d.seat; refresh();
     } else if (d.t === 'err') toast(d.e);
+    else if (d.t === 'note') toast(d.text);
   }
 
   /* ---------- отрисовка комнаты ---------- */
@@ -290,7 +401,7 @@
       const p = st.over ? (st.winner >= 0 ? st.winner : 0) : st.turn;
       return { game: g, v: g.view(st, p), seat: p, local: true };
     }
-    if (S.role === 'host') return { game: g, v: M.view(S.gameId, S.state, HOST, S.mods, { announce: S.announce }), seat: HOST };
+    if (S.role === 'host') return { game: g, v: hostView(HOST), seat: HOST };
     return { game: g, v: S.v, seat: S.seat };
   }
 
@@ -310,6 +421,17 @@
     const ctx = ctxFor();
     ctx.send = send; ctx.toast = toast;
     R.draw($('board'), ctx);
+    const now = Date.now();
+    S.timerEnd = ctx.v.timer ? now + ctx.v.timer.ms : 0;
+    S.timerSeat = ctx.v.timer ? ctx.v.timer.seat : null;
+    S.alertEnd = ctx.v.teacher ? now + ctx.v.teacher.ms : 0;
+    const al = $('alert'), tv = ctx.v.teacher;
+    al.hidden = !tv;
+    if (tv) {
+      al.className = 'alert' + (tv.hidden ? ' safe' : '');
+      $('alertText').textContent = tv.hidden ? 'Карты спрятаны. Ждём, пока учитель пройдёт.' : 'Учитель идёт! Спрячьте карты, пока он не заглянул.';
+      $('hideBtn').hidden = tv.hidden;
+    }
     const st = R.status(ctx);
     const se = $('status');
     se.textContent = st.text; se.className = 'status ' + st.tone;
@@ -345,6 +467,11 @@
     if (S.role === 'local') { S.state = G[S.gameId].init(); R.reset(); refresh(); }
     else if (S.role === 'host') restart();
     else if (S.conn && S.conn.open) S.conn.send({ t: 'rematch' });
+  });
+  $('hideBtn').addEventListener('click', () => {
+    if (!S) return;
+    if (S.role === 'host') hideCards(HOST);
+    else if (S.conn && S.conn.open) S.conn.send({ t: 'hide' });
   });
   $('reconnect').addEventListener('click', () => { if (S && S.role === 'guest') join(S.code); });
   $('copyLink').addEventListener('click', () => {

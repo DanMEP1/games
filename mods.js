@@ -18,6 +18,12 @@
   const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
   const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'bs'];
+  const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers'];
+  const PENALTY = (g) => (g === 'durak'
+    ? [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']]
+    : [['skip', 'Потерять ход'], ['none', 'Без штрафа']]);
+  const T_LIMIT = num('limit', 'Секунд, чтобы спрятать', 2, 15);
+  const T_PEN = sel('penalty', 'Штраф, если не успел', PENALTY);
 
   const ALL = [
     /* ----- для всех игр ----- */
@@ -31,6 +37,14 @@
       desc: 'Ход сразу переходит к выбранному игроку.' },
     { id: 'extra', kind: 'action', title: 'Дополнительный ход', params: [SEAT], games: TURN_GAMES,
       desc: 'Игрок сделает ещё один ход подряд после своего следующего хода.' },
+    { id: 'timer', kind: 'persistent', title: 'Ход на время', params: [num('sec', 'Секунд на ход', 5, 120)],
+      desc: 'Не успел сходить, и за игрока ходит компьютер. Работает, когда за столом сидят двое.' },
+    { id: 'teacher_now', kind: 'action', title: 'Учитель идёт!', params: [T_LIMIT, T_PEN],
+      desc: 'У обоих игроков появляется тревога и кнопка «Спрятать карты». Кто не успел нажать за отведённое время, получает штраф. Спрятанные карты не видны даже самому игроку.' },
+    { id: 'teacher_patrol', kind: 'persistent', title: 'Учитель ходит по коридору', params: [num('every', 'В среднем раз в (сек)', 20, 600), T_LIMIT, T_PEN],
+      desc: 'Учитель появляется сам в случайные моменты. Чтобы игроки не знали, когда ждать, отключите показ модификаторов галочкой выше.' },
+    { id: 'misere', kind: 'persistent', title: 'Наоборот: побеждает проигравший', params: [], games: MISERE_GAMES,
+      desc: 'Когда партия заканчивается, победа достаётся другому игроку. Ничья остаётся ничьей.' },
 
     /* ----- крестики-нолики ----- */
     { id: 'ttt_set', kind: 'action', title: 'Поставить или стереть знак', games: ['ttt'],
@@ -38,6 +52,8 @@
       desc: 'Клетки считаются слева направо, сверху вниз.' },
     { id: 'play_ttt', kind: 'action', title: 'Сходить за игрока', games: ['ttt'],
       params: [SEAT, num('cell', 'Клетка (1-9)', 1, 9)], desc: 'Ход делается за выбранного игрока, даже если сейчас не его очередь.' },
+    { id: 'ttt_swap', kind: 'action', title: 'Поменять знаки местами', params: [], games: ['ttt'],
+      desc: 'Все крестики становятся ноликами, а нолики крестиками.' },
 
     /* ----- четыре в ряд ----- */
     { id: 'c4_block', kind: 'persistent', title: 'Заблокировать столбец', games: ['c4'],
@@ -46,6 +62,8 @@
       params: [num('col', 'Столбец (1-7)', 1, 7)], desc: 'Верхняя фишка столбца исчезает, остальные остаются на местах.' },
     { id: 'play_c4', kind: 'action', title: 'Сходить за игрока', games: ['c4'],
       params: [SEAT, num('col', 'Столбец (1-7)', 1, 7)], desc: 'Фишка бросается за выбранного игрока.' },
+    { id: 'c4_swap', kind: 'action', title: 'Поменять цвета всех фишек', params: [], games: ['c4'],
+      desc: 'Красные становятся жёлтыми, жёлтые красными. Победа пересчитывается.' },
 
     /* ----- реверси ----- */
     { id: 'rev_set', kind: 'action', title: 'Поставить или убрать фишку', games: ['reversi'],
@@ -53,16 +71,27 @@
       desc: 'Фишки вокруг не переворачиваются.' },
     { id: 'play_rev', kind: 'action', title: 'Сходить за игрока', games: ['reversi'],
       params: [SEAT, num('row', 'Ряд (1-8)', 1, 8), num('col', 'Колонка (1-8)', 1, 8)], desc: 'Ход должен быть разрешён правилами.' },
+    { id: 'rev_corners', kind: 'persistent', title: 'Углы под запретом', params: [], games: ['reversi'],
+      desc: 'В угол нельзя ходить, пока есть другие ходы.' },
+    { id: 'rev_swap', kind: 'action', title: 'Поменять цвета всех фишек', params: [], games: ['reversi'],
+      desc: 'Чёрные становятся белыми, белые чёрными.' },
 
     /* ----- шашки ----- */
     { id: 'chk_set', kind: 'action', title: 'Поставить или убрать шашку', games: ['checkers'],
       params: [num('row', 'Ряд (1-8)', 1, 8), num('col', 'Колонка (1-8)', 1, 8),
         sel('value', 'Что поставить', [['w', 'Белая шашка'], ['W', 'Белая дамка'], ['b', 'Чёрная шашка'], ['B', 'Чёрная дамка'], ['x', 'Убрать']])],
       desc: 'Ряды считаются сверху, колонки слева. Ставить можно только на тёмные клетки.' },
+    { id: 'chk_kill', kind: 'action', title: 'Убрать случайную шашку', params: [SEAT], games: ['checkers'],
+      desc: 'У выбранного игрока исчезает одна случайная шашка.' },
+    { id: 'chk_king', kind: 'action', title: 'Сделать случайную шашку дамкой', params: [SEAT], games: ['checkers'],
+      desc: 'Одна простая шашка игрока становится дамкой.' },
 
     /* ----- морской бой ----- */
     { id: 'bs_reveal', kind: 'persistent', title: 'Показать игроку вражеские корабли', games: ['bs'], params: [SEAT],
       desc: 'Игрок видит расстановку соперника на своём поле выстрелов.' },
+    { id: 'bs_shot', kind: 'action', title: 'Выстрел за игрока', games: ['bs'],
+      params: [SEAT, num('row', 'Ряд (1-10)', 1, 10), num('col', 'Колонка (1-10)', 1, 10)],
+      desc: 'Выстрел засчитывается игроку, а очередь хода не меняется. Работает, когда идёт стрельба.' },
 
     /* ----- дурак ----- */
     { id: 'dk_peek', kind: 'persistent', title: 'Показать игроку карты соперника', games: ['durak'], params: [SEAT],
@@ -76,9 +105,19 @@
     { id: 'dk_trump', kind: 'action', title: 'Сменить козырную масть', games: ['durak'],
       params: [sel('suit', 'Новый козырь', [['S', '♠ Пики'], ['H', '♥ Червы'], ['D', '♦ Бубны'], ['C', '♣ Трефы']])],
       desc: 'Масть меняется сразу, карты на руках остаются.' },
+    { id: 'dk_limit', kind: 'persistent', title: 'Лимит карт на столе', games: ['durak'], params: [num('n', 'Не больше карт в раунде', 1, 6)],
+      desc: 'Атаковать и подкидывать можно, пока на столе меньше выбранного числа карт.' },
+    { id: 'dk_swaphands', kind: 'action', title: 'Поменять руки игроков', games: ['durak'], params: [],
+      desc: 'Игроки обмениваются всеми картами на руках.' },
+    { id: 'dk_shuffle', kind: 'action', title: 'Перемешать колоду', games: ['durak'], params: [],
+      desc: 'Порядок карт в колоде меняется, козырная карта внизу остаётся.' },
   ];
 
-  M.catalog = (gameId) => ALL.filter((d) => !d.games || d.games.includes(gameId));
+  // Список вариантов у параметра может зависеть от игры (штрафы учителя).
+  const resolve = (d, gameId) => Object.assign({}, d, {
+    params: d.params.map((p) => (typeof p.options === 'function' ? Object.assign({}, p, { options: p.options(gameId) }) : p)),
+  });
+  M.catalog = (gameId) => ALL.filter((d) => !d.games || d.games.includes(gameId)).map((d) => resolve(d, gameId));
   M.def = (id) => ALL.find((d) => d.id === id) || null;
 
   const seatLabels = (gameId) => (G[gameId] && G[gameId].seatLabels) || ['Игрок 1', 'Игрок 2'];
@@ -86,9 +125,10 @@
 
   /* Проверяет и приводит параметры к нужным типам. Возвращает {params} или {error}. */
   M.normalize = (gameId, id, raw) => {
-    const def = M.def(id);
-    if (!def) return { error: 'Неизвестный модификатор' };
-    if (def.games && !def.games.includes(gameId)) return { error: 'Не подходит к этой игре' };
+    const def0 = M.def(id);
+    if (!def0) return { error: 'Неизвестный модификатор' };
+    if (def0.games && !def0.games.includes(gameId)) return { error: 'Не подходит к этой игре' };
+    const def = resolve(def0, gameId);
     const out = {};
     for (const p of def.params) {
       const v = raw ? raw[p.key] : undefined;
@@ -117,19 +157,76 @@
     for (const mod of mods) {
       if (mod.id === 'freeze' && mod.params.seat === p) return 'Администратор запретил вам ходить';
       if (mod.id === 'c4_block' && gameId === 'c4' && m && m.c === mod.params.col - 1) return 'Этот столбец заблокирован';
+      if (mod.id === 'rev_corners' && gameId === 'reversi' && m && (m.r === 0 || m.r === 7) && (m.c === 0 || m.c === 7)) {
+        const other = G.reversi.legal(s.board, p).some(([r, c]) => !((r === 0 || r === 7) && (c === 0 || c === 7)));
+        if (other) return 'Углы под запретом: выберите другой ход';
+      }
+      if (mod.id === 'dk_limit' && gameId === 'durak' && m && m.attack && s.table.length >= mod.params.n) return 'Лимит карт на столе: ' + mod.params.n;
     }
     return null;
   };
 
-  /* Вызывается после успешного хода игрока p: выдаёт дополнительные ходы. */
-  M.after = (gameId, s, p) => {
-    const ex = s._extra;
-    if (!ex || !ex[p] || s.over || s.turn === p) return;
+  /* Вызывается после успешного хода игрока p: мизер, пропуск хода и дополнительные ходы. */
+  M.after = (gameId, s, p, mods) => {
+    mods = mods || [];
+    if (s.over && s.winner !== null && s.winner !== -1 && mods.some((m) => m.id === 'misere')) s.winner = 1 - s.winner;
+    if (s.over) return;
     if (gameId === 'bs' && s.phase !== 'play') return;
     const g = G[gameId];
-    if (g.legal && !g.legal(s.board, p).length) return;
-    ex[p]--;
-    s.turn = p;
+    const canMove = (q) => !g.legal || g.legal(s.board, q).length > 0;
+    if (s._skip && s.turn !== p && s._skip[s.turn] && canMove(p)) { s._skip[s.turn] = false; s.turn = p; }
+    const ex = s._extra;
+    if (ex && ex[p] && s.turn !== p && canMove(p)) { ex[p]--; s.turn = p; }
+  };
+
+  /* Штраф за то, что игрок не успел спрятать карты. Возвращает подпись для объявления или ''. */
+  M.penalty = (gameId, s, seat, kind) => {
+    if (kind === 'cards') {
+      if (gameId !== 'durak') return '';
+      const before = s.hands[seat].length;
+      M.run('durak', s, 'dk_deal', { seat, n: 2 });
+      const got = s.hands[seat].length - before;
+      return got ? 'берёт ' + got + ' из колоды' : 'колода пуста, штраф не применён';
+    }
+    if (kind === 'skip') {
+      if (s.over || (gameId === 'bs' && s.phase !== 'play') || gameId === 'durak') return '';
+      if (s.turn === seat) s.turn = 1 - seat;
+      else { s._skip = s._skip || [false, false]; s._skip[seat] = true; }
+      return 'теряет ход';
+    }
+    return '';
+  };
+
+  /* Ход за игрока, у которого вышло время: простая стратегия, не всегда лучшая. */
+  M.autoMove = (gameId, s) => {
+    if (s.over) return null;
+    const g = G[gameId], p = s.turn;
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    if (gameId === 'ttt') { const e = []; s.board.forEach((x, i) => { if (x === null) e.push({ i }); }); return e.length ? pick(e) : null; }
+    if (gameId === 'c4') { const e = []; for (let c = 0; c < 7; c++) if (s.board[0][c] === null) e.push({ c }); return e.length ? pick(e) : null; }
+    if (gameId === 'reversi') { const l = g.legal(s.board, p); if (!l.length) return null; const [r, c] = pick(l); return { r, c }; }
+    if (gameId === 'checkers') { const l = g.legal(s.board, p); return l.length ? { path: pick(l).path } : null; }
+    if (gameId === 'bs') {
+      if (s.phase !== 'play') return null;
+      const e = [];
+      for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) if (s.shots[p][r][c] === 0) e.push({ fire: [r, c] });
+      return e.length ? pick(e) : null;
+    }
+    // дурак
+    const def = 1 - s.attacker;
+    const order = (a, b) => ((a.s === s.trump) - (b.s === s.trump)) || (a.r - b.r);
+    if (s.phase === 'defend' && p === def) {
+      const t = s.table.findIndex((x) => !x.d);
+      if (t < 0) return null;
+      const opts = s.hands[p].filter((c) => g.beats(c, s.table[t].a, s.trump)).sort(order);
+      return opts.length ? { beat: { card: opts[0], t } } : { take: true };
+    }
+    if (p === s.attacker && (s.phase === 'attack' || s.phase === 'throw')) {
+      const can = s.hands[p].filter((c) => g.canAdd(s.table, s.hands[def].length, c)).sort(order);
+      if (can.length) return { attack: can[0] };
+      return s.table.length ? { pass: true } : null;
+    }
+    return null;
   };
 
   /* ----- что видит игрок ----- */
@@ -157,8 +254,9 @@
 
   /* Подпись активных модификаторов для баннера у игроков. */
   M.note = (gameId, mod) => {
-    const def = M.def(mod.id);
-    if (!def) return '';
+    const def0 = M.def(mod.id);
+    if (!def0) return '';
+    const def = resolve(def0, gameId);
     const parts = [];
     for (const p of def.params) {
       const val = mod.params[p.key];
@@ -179,6 +277,8 @@
       if (gameId === 'bs') v.oppFleet = fleetGrid(s.fleets[1 - p]);
       if (gameId === 'durak') v.oppHand = s.hands[1 - p].map((c) => ({ r: c.r, s: c.s }));
     }
+    // Игрок сам спрятал карты от учителя: скрываем на стороне хозяина, как и при blind.
+    if (opts && opts.hide && opts.hide[p] && !god) { blind(gameId, v); v.selfHidden = true; }
     for (const mod of mods) {
       const seat = mod.params.seat;
       if (mod.id === 'blind' && seat === p && !god) blind(gameId, v);
@@ -208,6 +308,23 @@
     let a = 0, b = 0;
     for (const row of s.board) for (const x of row) { if (x === 0) a++; else if (x === 1) b++; }
     s.over = true; s.winner = a > b ? 0 : b > a ? 1 : -1;
+  }
+  function c4Scan(s) {
+    s.over = false; s.winner = null; s.line = null; s.last = null;
+    const b = s.board;
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+      const p = b[r][c];
+      if (p === null) continue;
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+        const cells = [[r, c]];
+        for (let k = 1; k < 4; k++) {
+          const y = r + dr * k, x = c + dc * k;
+          if (y >= 0 && y < 6 && x >= 0 && x < 7 && b[y][x] === p) cells.push([y, x]); else break;
+        }
+        if (cells.length === 4) { s.over = true; s.winner = p; s.line = cells; return; }
+      }
+    }
+    if (b[0].every((x) => x !== null)) { s.over = true; s.winner = -1; }
   }
   function playAs(gameId, s, seat, move) {
     if (s.over) return 'Партия окончена';
@@ -269,6 +386,47 @@
         s.trump = a.suit;
         s.trumpCard = { r: s.trumpCard.r, s: a.suit };
         return null;
+      case 'dk_swaphands': { const t = s.hands[0]; s.hands[0] = s.hands[1]; s.hands[1] = t; return null; }
+      case 'dk_shuffle': {
+        if (s.deck.length < 3) return 'В колоде слишком мало карт';
+        const rest = s.deck.slice(1);
+        for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+        s.deck = [s.deck[0]].concat(rest);
+        return null;
+      }
+      case 'ttt_swap':
+        s.board = s.board.map((x) => (x === null ? null : 1 - x));
+        tttRecheck(s); return null;
+      case 'c4_swap':
+        s.board = s.board.map((row) => row.map((x) => (x === null ? null : 1 - x)));
+        c4Scan(s); return null;
+      case 'rev_swap':
+        s.board = s.board.map((row) => row.map((x) => (x === null ? null : 1 - x)));
+        s.last = null; revRecheck(s); return null;
+      case 'chk_kill': case 'chk_king': {
+        const mine = [];
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          const x = s.board[r][c];
+          if (x && (a.seat === 0 ? x === 'w' || x === 'W' : x === 'b' || x === 'B') && (id === 'chk_kill' || x === x.toLowerCase())) mine.push([r, c]);
+        }
+        if (!mine.length) return id === 'chk_kill' ? 'У игрока нет шашек' : 'У игрока нет простых шашек';
+        const [r, c] = mine[Math.floor(Math.random() * mine.length)];
+        s.board[r][c] = id === 'chk_kill' ? null : s.board[r][c].toUpperCase();
+        s.last = null;
+        if (!G.checkers.legal(s.board, s.turn).length) { s.over = true; s.winner = 1 - s.turn; }
+        return null;
+      }
+      case 'bs_shot': {
+        if (s.over || s.phase !== 'play') return 'Стрельба ещё не началась';
+        const r = a.row - 1, c = a.col - 1;
+        if (s.shots[a.seat][r][c] !== 0) return 'Сюда уже стреляли';
+        const saved = s.turn;
+        s.turn = a.seat;
+        const e = G.bs.move(s, a.seat, { fire: [r, c] });
+        if (e) { s.turn = saved; return e; }
+        if (!s.over) s.turn = saved;
+        return null;
+      }
       default: return 'Неизвестное действие';
     }
   };

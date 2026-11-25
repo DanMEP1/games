@@ -344,7 +344,7 @@
     ctx.canMove = !ctx.readonly && !ctx.v.over && (ctx.local || ctx.v.turn === ctx.seat);
     ctx.redraw = () => R.draw(el, ctx);
     el.replaceChildren(DRAW[ctx.game.id](ctx));
-    if (ctx.v.blind) el.append(h('p', { class: 'hint-text' }, 'Администратор скрыл от вас игру'));
+    if (ctx.v.blind) el.append(h('p', { class: 'hint-text' }, ctx.v.selfHidden ? 'Вы спрятали игру от учителя' : 'Администратор скрыл от вас игру'));
     if (ctx.v.modNotes && ctx.v.modNotes.length) el.append(h('p', { class: 'hint-text' }, 'Включены модификаторы: ' + ctx.v.modNotes.join('; ')));
   };
   R.reset = function () { ui.path = null; ui.sel = null; ui.key = ''; };

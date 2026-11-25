@@ -51,12 +51,18 @@
       <button class="btn primary small" id="copyLink" type="button">Скопировать ссылку</button>
     </div>
 
+    <div class="alert" id="alert" role="alert" hidden>
+      <div class="alert-text"><span id="alertText"></span> <b id="alertTime"></b></div>
+      <button class="btn primary" id="hideBtn" type="button">Спрятать карты</button>
+    </div>
+
     <div class="layout">
       <div class="stage" id="board" aria-live="polite"></div>
       <aside class="side">
         <div class="box">
           <div class="status" id="status"></div>
           <div class="sub" id="sub"></div>
+          <div class="timer" id="timerLine" hidden></div>
           <div class="btns" style="margin-top:12px">
             <button class="btn primary" id="rematch" type="button" hidden>Новая партия</button>
             <button class="btn" id="reconnect" type="button" hidden>Переподключиться</button>
