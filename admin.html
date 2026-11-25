@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Админка стола</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="index.html" style="text-decoration:none"><i>♞</i> Игровой стол · админка</a>
+    <button class="btn" id="disconnect" type="button" hidden>Отключиться</button>
+  </header>
+
+  <main id="login">
+    <section class="hero">
+      <h1>Подключиться к столу</h1>
+      <p>Введите код стола и пароль администратора. Модификаторы работают в партии, пока стол открыт у хозяина.</p>
+    </section>
+    <form class="join" id="loginForm" autocomplete="off">
+      <label for="aCode">Код</label>
+      <input id="aCode" maxlength="5" placeholder="XXXXX" spellcheck="false">
+      <label for="aPass">Пароль</label>
+      <input id="aPass" type="password" autocomplete="current-password" style="width:16ch;letter-spacing:.05em;text-transform:none;font:500 1rem var(--font-body)">
+      <button class="btn primary" type="submit" id="aGo">Подключиться</button>
+      <div class="err" id="aErr" role="alert" hidden></div>
+    </form>
+  </main>
+
+  <main id="panel" hidden>
+    <div class="room-head">
+      <div>
+        <h2 id="aTitle"></h2>
+        <div class="seats" id="aInfo"></div>
+      </div>
+      <div class="btns">
+        <button class="btn" id="aUndo" type="button">Отменить ход</button>
+        <button class="btn" id="aRestart" type="button">Новая партия</button>
+      </div>
+    </div>
+
+    <label class="check"><input type="checkbox" id="aAnnounce"> Показывать игрокам список включённых модификаторов</label>
+
+    <section class="adm-views">
+      <div class="stage"><h3 class="adm-h" id="aH0"></h3><div id="aV0"></div><p class="sub" id="aS0"></p></div>
+      <div class="stage"><h3 class="adm-h" id="aH1"></h3><div id="aV1"></div><p class="sub" id="aS1"></p></div>
+    </section>
+    <p class="sub">Вы видите игру целиком: карты и корабли обоих игроков открыты, скрытие от игрока на вас не действует.</p>
+
+    <h3 class="adm-h" style="margin-top:28px">Сейчас включено</h3>
+    <div class="box" id="aActive"></div>
+
+    <h3 class="adm-h" style="margin-top:28px">Включаемые модификаторы</h3>
+    <div class="mods" id="aPersistent"></div>
+
+    <h3 class="adm-h" style="margin-top:28px">Одноразовые действия</h3>
+    <div class="mods" id="aActions"></div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="config.js"></script>
+<script src="games.js"></script>
+<script src="mods.js"></script>
+<script src="render.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

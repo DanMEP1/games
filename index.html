@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Игровой стол</title>
+<meta name="description" content="Настольные игры онлайн для двоих: крестики-нолики, шашки, реверси, морской бой, дурак. Без регистрации, играть можно по ссылке.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <button class="brand" id="home" type="button"><i>♞</i> Игровой стол</button>
+  </header>
+
+  <main id="lobby">
+    <section class="hero">
+      <h1>Настолки онлайн для двоих</h1>
+      <p>Выберите игру, отправьте ссылку другу и играйте. Регистрация не нужна, а игра идёт напрямую между вашими браузерами.</p>
+    </section>
+
+    <form class="join" id="joinForm" autocomplete="off">
+      <label for="joinCode">Есть код стола?</label>
+      <input id="joinCode" maxlength="5" placeholder="XXXXX" spellcheck="false" inputmode="latin">
+      <button class="btn primary" type="submit">Войти</button>
+      <div class="err" id="joinErr" role="alert" hidden></div>
+    </form>
+
+    <section class="games" id="games" aria-label="Игры"></section>
+
+    <p class="foot">Стол живёт, пока открыта страница хозяина. Если он закроет вкладку, партия пропадёт. Для игры вдвоём на одном телефоне или компьютере выберите «За одним устройством».</p>
+  </main>
+
+  <main id="room" hidden>
+    <div class="room-head">
+      <div>
+        <h2 id="roomTitle"></h2>
+        <div class="seats" id="seats"></div>
+      </div>
+      <div class="btns">
+        <button class="btn" id="leave" type="button">Выйти из игры</button>
+      </div>
+    </div>
+
+    <div class="invite" id="invite" hidden>
+      <span>Код стола</span><span class="code" id="inviteCode"></span>
+      <input id="inviteLink" readonly aria-label="Ссылка для соперника">
+      <button class="btn primary small" id="copyLink" type="button">Скопировать ссылку</button>
+    </div>
+
+    <div class="layout">
+      <div class="stage" id="board" aria-live="polite"></div>
+      <aside class="side">
+        <div class="box">
+          <div class="status" id="status"></div>
+          <div class="sub" id="sub"></div>
+          <div class="btns" style="margin-top:12px">
+            <button class="btn primary" id="rematch" type="button" hidden>Новая партия</button>
+            <button class="btn" id="reconnect" type="button" hidden>Переподключиться</button>
+          </div>
+        </div>
+        <details class="box rules" open>
+          <summary>Правила</summary>
+          <p id="rules"></p>
+        </details>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="foot" style="margin-top:40px"><a href="admin.html" style="color:inherit">Админка</a></footer>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="config.js"></script>
+<script src="games.js"></script>
+<script src="mods.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
