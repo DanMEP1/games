@@ -16,7 +16,8 @@
   const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣', '?': '?' };
   const RANK = { 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'В', 12: 'Д', 13: 'К', 14: 'Т' };
   const LETTERS = 'АБВГДЕЖЗИК'.split('');
-  const ui = { path: null, sel: null, key: '' };
+  const RPS_NAME = { r: 'Камень', s: 'Ножницы', p: 'Бумага' };
+  const ui = { word: '', path: null, sel: null, key: '', guess: '', side: 'R' };
 
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -49,6 +50,14 @@
       if (ctx.local || ctx.readonly) return { text: 'Победа: ' + L[v.winner], tone: 'win' };
       return v.winner === seat ? { text: 'Вы победили!', tone: 'win' } : { text: 'Вы проиграли', tone: 'lose' };
     }
+    if (v.simul) {
+      if (ctx.readonly) return { text: 'Раунд ' + v.round, tone: '' };
+      return v.mine !== null ? { text: 'Выбор сделан. Ждём соперника', tone: '' } : { text: 'Сделайте выбор', tone: 'mine' };
+    }
+    if (game.id === 'bulls' && v.phase === 'setup') {
+      if (ctx.readonly) return { text: 'Игроки загадывают числа', tone: '' };
+      return v.hasSecret[seat] ? { text: 'Ждём, пока соперник загадает число', tone: '' } : { text: 'Загадайте число из четырёх разных цифр', tone: 'mine' };
+    }
     if (game.id === 'bs' && v.phase === 'setup') {
       if (ctx.readonly) return { text: 'Игроки расставляют корабли', tone: '' };
       return v.ready[seat]
@@ -69,6 +78,19 @@
       const res = { miss: 'мимо', hit: 'ранил', sunk: 'потопил' }[v.last.res];
       return who + ': ' + LETTERS[v.last.c] + (v.last.r + 1) + ', ' + res;
     }
+    if (game.id === 'dots') return 'Счёт: ' + L[0] + ' ' + v.scores[0] + ' : ' + v.scores[1] + ' ' + L[1];
+    if (game.id === 'rps' && v.history.length) {
+      const hh = v.history[v.history.length - 1];
+      const who = hh.w === -1 ? 'ничья' : (ctx.readonly ? L[hh.w] : hh.w === seat ? 'вы выиграли' : 'выиграл соперник');
+      return 'Раунд ' + v.history.length + ': ' + RPS_NAME[hh.a] + ' и ' + RPS_NAME[hh.b] + ', ' + who + '. Счёт ' + v.score[0] + ':' + v.score[1];
+    }
+    if (game.id === 'bulls' && v.phase === 'play' && !v.over) {
+      const lg = v.oppGuesses[v.oppGuesses.length - 1];
+      return lg ? 'Соперник назвал ' + lg.g + ': ' + lg.b + ' б., ' + lg.c + ' к.' : '';
+    }
+    if (game.id === 'ladder' && !v.over) return v.oppDone ? 'Соперник уже дошёл до цели: это ваш последний ход' : '';
+    if (game.id === 'domino' && !v.over) return v.passes === 1 ? 'Предыдущий игрок сказал «пас»' : '';
+    if (game.id === 'bj21' && !v.over) return v.oppStood ? 'Соперник остановился и ждёт' : '';
     if (game.id === 'durak' && !v.over) {
       if (ctx.readonly) return v.note || '';
       const mineTurn = v.turn === seat;
@@ -105,6 +127,30 @@
       box.style.gridTemplateColumns = 'repeat(7, 14px)';
       const pat = '.......|.aaa.b.|.......|.b...a.|.b.b.a.|...b.a.|.......'.split('|');
       pat.forEach((row) => [...row].forEach((c) => box.append(h('span', { style: `width:14px;height:14px;border-radius:0;background:${c === 'a' ? '#8fa3b8' : '#1d4f7a'};display:grid;place-items:center` }, c === 'b' ? dot('#dbe9f5', 4) : ''))));
+    } else if (id === 'gomoku') {
+      box.style.gridTemplateColumns = 'repeat(6, 15px)';
+      const pat = '......|.a....|..ab..|..ba..|...b.a|......'.split('|');
+      pat.forEach((row) => [...row].forEach((c) => box.append(h('span', { style: 'width:15px;height:15px;border-radius:0;background:#d9b57a;display:grid;place-items:center' }, c === '.' ? '' : dot(c === 'a' ? '#15171c' : '#f2f2ee', 11)))));
+    } else if (id === 'dots') {
+      box.style.gridTemplateColumns = 'repeat(7, 12px)';
+      const pat = ['d-d-d-d', '|a|....', 'd-d d d', '.a|b|..', 'd d-d d'];
+      pat.forEach((row) => [...row].forEach((c) => box.append(h('span', { style: 'width:12px;height:12px;border-radius:0;display:grid;place-items:center;font:700 10px/1 var(--font-body);color:' + (c === 'a' ? 'var(--p0)' : c === 'b' ? 'var(--p1)' : 'var(--fg)') }, c === 'd' ? '●' : c === '-' ? '—' : c === '|' ? '|' : c === 'a' || c === 'b' ? '■' : ''))));
+    } else if (id === 'rps') {
+      box.style.display = 'flex'; box.style.gap = '8px';
+      ['К', 'Н', 'Б'].forEach((x, i) => box.append(h('span', { style: 'width:34px;height:34px;border-radius:50%;background:' + ['var(--p0)', 'var(--p1)', '#f1c84a'][i] + ';color:#fff;display:grid;place-items:center;font:700 16px var(--font-display)' }, x)));
+    } else if (id === 'bulls') {
+      box.style.display = 'flex'; box.style.gap = '5px';
+      ['4', '2', '0', '7'].forEach((x) => box.append(h('span', { style: 'width:26px;height:34px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font:700 16px var(--font-display);color:var(--fg)' }, x)));
+    } else if (id === 'domino') {
+      box.style.display = 'flex'; box.style.gap = '4px';
+      [[3, 5], [5, 1], [1, 6]].forEach(([a, b]) => box.append(h('span', { style: 'width:44px;height:24px;border-radius:5px;background:var(--card);color:var(--card-ink);display:flex;align-items:center;justify-content:space-around;font:700 12px var(--font-body);border:1px solid #0003' }, String(a), h('i', { style: 'width:1px;height:14px;background:#0005' }), String(b))));
+    } else if (id === 'ladder') {
+      box.style.display = 'flex'; box.style.flexDirection = 'column'; box.style.gap = '3px';
+      ['ДЕНЬ', 'ТЕНЬ', 'ТЕНТ', 'НОЧЬ'].forEach((x, i) => box.append(h('span', { style: 'padding:3px 10px;border-radius:5px;font:700 12px var(--font-display);letter-spacing:.2em;text-align:center;background:' + (i === 0 || i === 3 ? 'var(--p0)' : 'var(--panel)') + ';color:' + (i === 0 || i === 3 ? '#fff' : 'var(--fg)') + ';border:1px solid var(--line)' }, x)));
+    } else if (id === 'bj21') {
+      box.style.display = 'flex';
+      [['-10deg', 'Т', 'S'], ['10deg', '10', 'H']].forEach(([rot, r, s], i) => box.append(
+        h('div', { class: 'pcard' + (s === 'H' ? ' red' : ''), style: 'transform:rotate(' + rot + ');margin-left:' + (i ? -14 : 0) + 'px;width:46px;height:68px' }, h('span', null, r), h('span', { class: 's' }, SUIT[s]))));
     } else {
       box.style.display = 'flex';
       [['-14deg', '♠', ''], ['0deg', '♥', 'var(--card-red)'], ['14deg', '♣', '']].forEach(([rot, s, col], i) => box.append(
@@ -336,12 +382,239 @@
     return out;
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak };
+  /* ---------- гомоку ---------- */
+  function drawGomoku(ctx) {
+    const { v } = ctx;
+    const win = new Set((v.line || []).map(([r, c]) => r * 15 + c));
+    const grid = h('div', { class: 'grid gm' });
+    for (let r = 0; r < 15; r++) for (let c = 0; c < 15; c++) {
+      const x = v.board[r][c];
+      grid.append(h('button', {
+        class: 'cell' + (win.has(r * 15 + c) ? ' win' : '') + (v.last && v.last[0] === r && v.last[1] === c ? ' last' : ''),
+        disabled: !(ctx.canMove && x === null),
+        'aria-label': 'Ряд ' + (r + 1) + ', колонка ' + (c + 1),
+        onclick: () => ctx.send({ r, c }),
+      }, x === null ? null : h('i', { class: 'stone s' + x })));
+    }
+    return h('div', { class: 'board', style: 'width:min(100%,640px)' }, grid);
+  }
+
+  /* ---------- точки и квадраты ---------- */
+  function drawDots(ctx) {
+    const { v, game } = ctx;
+    const L = labels(game);
+    const grid = h('div', { class: 'grid dots' });
+    const lastE = v.last;
+    for (let i = 0; i < 11; i++) for (let j = 0; j < 11; j++) {
+      const ie = i % 2 === 0, je = j % 2 === 0;
+      if (ie && je) { grid.append(h('i', { class: 'dot' })); continue; }
+      if (!ie && !je) {
+        const o = v.boxes[(i - 1) / 2][(j - 1) / 2];
+        grid.append(h('div', { class: 'bx' + (o === null ? '' : ' b' + o) }));
+        continue;
+      }
+      const t = ie ? 'h' : 'v';
+      const r = ie ? i / 2 : (i - 1) / 2, c = ie ? (j - 1) / 2 : j / 2;
+      const o = (t === 'h' ? v.h : v.v)[r][c];
+      const isLast = lastE && lastE.t === t && lastE.r === r && lastE.c === c;
+      grid.append(h('button', {
+        class: 'edge ' + t + (o === null ? '' : ' o' + o) + (isLast ? ' last' : ''),
+        disabled: !(ctx.canMove && o === null),
+        'aria-label': (t === 'h' ? 'Горизонтальная' : 'Вертикальная') + ' линия',
+        onclick: () => ctx.send({ t, r, c }),
+      }));
+    }
+    return h('div', { class: 'board', style: 'width:min(100%,520px)' },
+      h('div', { class: 'score' },
+        h('span', null, h('i', { class: 'disc', style: 'background:var(--p0)' }), L[0] + ': ' + v.scores[0]),
+        h('span', null, h('i', { class: 'disc', style: 'background:var(--p1)' }), L[1] + ': ' + v.scores[1])),
+      grid);
+  }
+
+  /* ---------- камень, ножницы, бумага ---------- */
+  function drawRps(ctx) {
+    const { v, seat, game } = ctx;
+    const L = labels(game);
+    const nm = (p) => (ctx.readonly ? L[p] : p === seat ? 'Вы' : 'Соперник');
+    const mineOf = (hh) => (seat === 0 ? hh.a : hh.b);
+    const oppOf = (hh) => (seat === 0 ? hh.b : hh.a);
+    const btns = h('div', { class: 'rps-row' });
+    ['r', 's', 'p'].forEach((k, i) => btns.append(h('button', {
+      class: 'rps-btn' + (v.mine === k ? ' sel' : ''), disabled: !ctx.canMove || v.mine !== null,
+      onclick: () => ctx.send({ pick: k }),
+    }, h('b', null, ['К', 'Н', 'Б'][i]), h('span', null, RPS_NAME[k]))));
+    const hist = h('div', { class: 'rps-hist' });
+    v.history.slice().reverse().forEach((hh, idx) => {
+      const n = v.history.length - idx;
+      const res = hh.w === -1 ? 'ничья' : 'побеждает: ' + nm(hh.w);
+      hist.append(h('div', null, 'Раунд ' + n + ': ' + RPS_NAME[mineOf(hh)] + ' : ' + RPS_NAME[oppOf(hh)] + ', ' + res));
+    });
+    return h('div', { class: 'board', style: 'width:min(100%,560px)' },
+      h('div', { class: 'score' }, h('span', null, nm(0) + ': ' + v.score[0]), h('span', null, 'до ' + v.to + ' побед'), h('span', null, nm(1) + ': ' + v.score[1])),
+      v.reverse ? h('p', { class: 'hint-text' }, 'Правила перевёрнуты: побеждает проигрывающий выбор') : null,
+      btns,
+      h('p', { class: 'hint-text' },
+        v.mine !== null ? 'Вы выбрали: ' + RPS_NAME[v.mine] + '. Соперник этого не видит.' : 'Выберите, что покажете. Выбор тайный.',
+        v.oppPick ? ' Соперник уже выбрал: ' + RPS_NAME[v.oppPick] + '.' : (v.oppPicked && v.mine === null ? ' Соперник уже выбрал.' : '')),
+      hist);
+  }
+
+  /* ---------- быки и коровы ---------- */
+  function digitsEl(str) { return h('span', { class: 'digits' }, [...str].map((d) => h('b', null, d))); }
+  function drawBulls(ctx) {
+    const { v, seat } = ctx;
+    const validGuess = (x) => /^\d{4}$/.test(x) && new Set(x).size === 4;
+    const input = h('input', {
+      id: 'bcInput', class: 'bc-input', inputmode: 'numeric', maxlength: 4, autocomplete: 'off', placeholder: '0000', value: ui.guess,
+      'aria-label': 'Четыре разные цифры',
+      oninput: (e) => { ui.guess = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = ui.guess; },
+    });
+    const out = h('div', { class: 'board', style: 'width:min(100%,560px)' });
+    if (v.phase === 'setup') {
+      if (ctx.readonly) { out.append(h('p', { class: 'hint-text' }, 'Игроки загадывают числа.')); return out; }
+      if (v.hasSecret[seat]) { out.append(h('p', { class: 'hint-text' }, 'Ваше число: '), digitsEl(v.mySecret || '????'), h('p', { class: 'hint-text' }, 'Ждём, пока соперник загадает своё.')); return out; }
+      const go = () => { if (!validGuess(ui.guess)) { ctx.toast('Нужны четыре разные цифры'); return; } const s = ui.guess; ui.guess = ''; ctx.send({ secret: s }); };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+      out.append(h('p', { class: 'hint-text' }, 'Загадайте число из четырёх разных цифр. Ведущий ноль разрешён.'),
+        h('div', { class: 'bc-form' }, input, h('button', { class: 'btn primary', onclick: go }, 'Загадать'), h('button', { class: 'btn', onclick: () => ctx.send({ random: true }) }, 'Случайное')));
+      return out;
+    }
+    const go = () => { if (!validGuess(ui.guess)) { ctx.toast('Нужны четыре разные цифры'); return; } const g = ui.guess; ui.guess = ''; ctx.send({ guess: g }); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ctx.canMove) go(); });
+    input.disabled = !ctx.canMove;
+    const row = (x) => h('div', { class: 'bc-row' }, digitsEl(x.g), h('span', null, x.b + ' б. · ' + x.c + ' к.'));
+    out.append(...[
+      v.mySecret ? h('p', { class: 'hint-text' }, 'Ваше число: ', digitsEl(v.mySecret)) : null,
+      v.oppSecret ? h('p', { class: 'hint-text' }, 'Число соперника: ', digitsEl(v.oppSecret)) : null,
+      v.hints.length ? h('p', { class: 'hint-text' }, 'Подсказки: ' + v.hints.map((x) => 'цифра ' + x.digit + ' на месте ' + (x.pos + 1)).join('; ')) : null,
+      h('div', { class: 'bc-form' }, input, h('button', { class: 'btn primary', disabled: !ctx.canMove, onclick: go }, 'Назвать')),
+      h('div', { class: 'fleets', style: 'margin-top:16px' },
+        h('div', null, h('h4', { class: 'bc-h' }, 'Ваши попытки'), v.myGuesses.slice().reverse().map(row)),
+        h('div', null, h('h4', { class: 'bc-h' }, 'Попытки соперника'), v.oppGuesses.slice().reverse().map(row)))].filter(Boolean));
+    return out;
+  }
+
+
+  /* ---------- превращение слова ---------- */
+  function drawLadder(ctx) {
+    const { v } = ctx;
+    const word = (w, cls) => h('span', { class: 'lw' + (cls ? ' ' + cls : '') }, w.toUpperCase());
+    const go = () => {
+      const w = ui.word.trim();
+      if (!w) { ctx.toast('Введите слово'); return; }
+      ui.word = ''; ctx.send({ word: w });
+    };
+    const input = h('input', {
+      id: 'lwInput', class: 'bc-input lw-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 8, placeholder: '…',
+      value: ui.word, 'aria-label': 'Следующее слово',
+      oninput: (e) => { ui.word = e.target.value.replace(/[^а-яёА-ЯЁ]/g, '').slice(0, 8); e.target.value = ui.word; },
+    });
+    input.disabled = !ctx.canMove;
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ctx.canMove) go(); });
+    const chainEl = (arr, mark) => {
+      const box = h('div', { class: 'lw-chain' });
+      arr.forEach((w, i) => { if (i) box.append(h('span', { class: 'lw-arrow' }, '→')); box.append(word(w, i === arr.length - 1 && mark ? 'cur' : '')); });
+      return box;
+    };
+    const out = h('div', { class: 'board', style: 'width:min(100%,560px)' });
+    out.append(...[
+      h('div', { class: 'lw-goal' }, word(v.start, 'edge'), h('span', { class: 'lw-arrow' }, '⇒'), word(v.target, 'edge')),
+      h('p', { class: 'hint-text' }, v.best ? 'Кратчайший путь: ' + v.best + (v.best % 10 === 1 && v.best !== 11 ? ' шаг.' : v.best % 10 >= 2 && v.best % 10 <= 4 && (v.best < 10 || v.best > 20) ? ' шага.' : ' шагов.') : ''),
+      h('h4', { class: 'bc-h' }, 'Ваша цепочка'), chainEl(v.myChain.length ? v.myChain : ['?'], true),
+      v.hint ? h('p', { class: 'hint-text' }, 'Подсказка: ' + v.hint.toUpperCase()) : null,
+      h('div', { class: 'bc-form' }, input,
+        h('button', { class: 'btn primary', disabled: !ctx.canMove, onclick: go }, 'Сходить'),
+        h('button', { class: 'btn', disabled: !ctx.canMove || v.myChain.length < 2, onclick: () => ctx.send({ back: true }) }, 'Шаг назад')),
+      h('h4', { class: 'bc-h' }, 'Соперник'),
+      v.oppChain ? chainEl(v.oppChain, false) : h('p', { class: 'hint-text' }, 'Сделано шагов: ' + v.oppLen + (v.oppDone ? ' (дошёл до цели)' : ''))].filter(Boolean));
+    return out;
+  }
+
+  /* ---------- домино ---------- */
+  const PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  function half(n) {
+    const g = h('div', { class: 'half' });
+    for (let i = 0; i < 9; i++) g.append(h('i', { class: PIPS[n].includes(i) ? 'pip on' : 'pip' }));
+    return g;
+  }
+  function tileEl(t, o) {
+    o = o || {};
+    const back = t[0] < 0;
+    const cls = 'dom' + (back ? ' back' : '') + (o.cls ? ' ' + o.cls : '');
+    const kids = back ? [] : [half(t[0]), h('b', { class: 'sep' }), half(t[1])];
+    if (o.onclick) return h('button', { class: cls, disabled: o.disabled, onclick: o.onclick, 'aria-label': back ? 'Кость' : 'Кость ' + t[0] + ':' + t[1] }, kids);
+    return h('div', { class: cls }, kids);
+  }
+  function drawDomino(ctx) {
+    const { v, game } = ctx;
+    const ends = v.chain.length ? [v.chain[0][0], v.chain[v.chain.length - 1][1]] : null;
+    const blind = !!v.blind;
+    const idx = blind ? v.hand.map((_, i) => i) : game.playable(v.hand, ends);
+    const myTurn = ctx.canMove;
+    const opp = h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Соперник: ' + v.oppCount));
+    if (v.oppHand) v.oppHand.forEach((x) => opp.append(tileEl(x)));
+    else for (let i = 0; i < v.oppCount; i++) opp.append(tileEl([-1, -1]));
+    const chain = h('div', { class: 'row center chain' });
+    if (!v.chain.length) chain.append(h('span', { class: 'lbl' }, blind ? 'Стол скрыт' : 'Стол пуст: ходите любой костью'));
+    v.chain.forEach((x) => chain.append(tileEl(x)));
+    const hand = h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Ваши кости'));
+    v.hand.forEach((x, i) => {
+      const can = myTurn && idx.includes(i);
+      hand.append(tileEl(x, {
+        disabled: !can, cls: (can && !blind ? 'playable' : '') + (ui.sel === i ? ' sel' : ''),
+        onclick: () => {
+          if (blind) { const side = ui.side; ui.side = side === 'R' ? 'L' : 'R'; ctx.send({ place: { i, side } }); return; }
+          if (!ends) { ctx.send({ place: { i, side: 'R' } }); return; }
+          const t = x;
+          const L = t[0] === ends[0] || t[1] === ends[0], R = t[0] === ends[1] || t[1] === ends[1];
+          if (L && R) { ui.sel = ui.sel === i ? null : i; ctx.redraw(); } else ctx.send({ place: { i, side: R ? 'R' : 'L' } });
+        },
+      }));
+    });
+    const btns = h('div', { class: 'btns', style: 'justify-content:center;margin-top:12px' });
+    if (!ctx.readonly) {
+      if (ui.sel !== null && ends) {
+        const i = ui.sel;
+        btns.append(h('button', { class: 'btn primary', onclick: () => { ui.sel = null; ctx.send({ place: { i, side: 'L' } }); } }, 'Слева (к ' + ends[0] + ')'),
+          h('button', { class: 'btn primary', onclick: () => { ui.sel = null; ctx.send({ place: { i, side: 'R' } }); } }, 'Справа (к ' + ends[1] + ')'));
+      } else if (myTurn && !blind && !idx.length) {
+        if (v.stockCount > 0) btns.append(h('button', { class: 'btn primary', onclick: () => ctx.send({ draw: true }) }, 'Взять из базара'));
+        else btns.append(h('button', { class: 'btn primary', onclick: () => ctx.send({ pass: true }) }, 'Пас'));
+      } else if (myTurn && blind) {
+        btns.append(h('button', { class: 'btn', onclick: () => ctx.send({ draw: true }) }, 'Взять из базара'), h('button', { class: 'btn', onclick: () => ctx.send({ pass: true }) }, 'Пас'));
+      }
+    }
+    return h('div', { class: 'board', style: 'width:min(100%,760px)' },
+      h('div', { class: 'table' }, opp, h('div', { class: 'deck' }, h('div', null, 'В базаре: ' + v.stockCount), ends ? h('div', null, 'Концы: ' + ends[0] + ' и ' + ends[1]) : null), chain, hand),
+      btns);
+  }
+
+  /* ---------- очко ---------- */
+  function drawBJ(ctx) {
+    const { v } = ctx;
+    const opp = h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Соперник: ' + v.oppCount + (v.oppStood ? ', остановился' : '')));
+    if (v.oppHand) v.oppHand.forEach((c) => opp.append(cardEl(c)));
+    else for (let i = 0; i < v.oppCount; i++) opp.append(cardEl({ s: '?' }));
+    const hand = h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Ваши карты'));
+    v.hand.forEach((c) => hand.append(cardEl(c)));
+    const info = h('div', { class: 'deck' },
+      h('div', null, 'Цель: ' + v.goal), h('div', null, 'Ваши очки: ' + (v.total === null ? '?' : v.total)),
+      v.oppTotal !== null && v.oppTotal !== undefined ? h('div', null, 'У соперника: ' + v.oppTotal) : null,
+      h('div', null, 'В колоде: ' + v.deckCount));
+    const btns = h('div', { class: 'btns', style: 'justify-content:center;margin-top:12px' });
+    if (!ctx.readonly) {
+      btns.append(h('button', { class: 'btn primary', disabled: !ctx.canMove || !v.deckCount, onclick: () => ctx.send({ hit: true }) }, 'Ещё карту'),
+        h('button', { class: 'btn', disabled: !ctx.canMove, onclick: () => ctx.send({ stand: true }) }, 'Хватит'));
+    }
+    return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
+  }
+
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);
     if (ui.key !== key) { ui.key = key; ui.path = null; ui.sel = null; }
-    ctx.canMove = !ctx.readonly && !ctx.v.over && (ctx.local || ctx.v.turn === ctx.seat);
+    ctx.canMove = !ctx.readonly && !ctx.v.over && (ctx.local || ctx.v.simul || ctx.v.turn === ctx.seat);
     ctx.redraw = () => R.draw(el, ctx);
     el.replaceChildren(DRAW[ctx.game.id](ctx));
     if (ctx.v.blind) el.append(h('p', { class: 'hint-text' }, ctx.v.selfHidden ? 'Вы спрятали игру от учителя' : 'Администратор скрыл от вас игру'));

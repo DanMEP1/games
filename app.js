@@ -10,7 +10,7 @@
   const CFG = window.CONFIG || {};
   const PREFIX = CFG.PEER_PREFIX || 'igrovoy-stol-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers'];
+  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'gomoku', 'dots'];
   const HOST = 0, GUEST = 1;
   const $ = (id) => document.getElementById(id);
 
@@ -128,7 +128,7 @@
     const hide = [0, 1].map((q) => !!(S.teacher && S.teacher.hidden[q]));
     const v = M.view(S.gameId, S.state, seat, S.mods, { announce: S.announce, hide });
     const now = Date.now();
-    if (S.deadline) v.timer = { ms: Math.max(0, S.deadline - now), seat: S.state.turn };
+    if (S.deadline) v.timer = { ms: Math.max(0, S.deadline - now), seat: M.simul(S.gameId) ? -1 : S.state.turn };
     if (S.teacher) v.teacher = { ms: Math.max(0, S.teacher.until - now), hidden: S.teacher.hidden[seat] };
     return v;
   }
@@ -174,7 +174,7 @@
   /* ---------- таймеры: ход на время и патруль учителя ---------- */
   function syncTimers() {
     const tm = timerMod();
-    const playing = !!(S.guest && S.guest.open) && !S.state.over && !(S.gameId === 'bs' && S.state.phase !== 'play');
+    const playing = !!(S.guest && S.guest.open) && !S.state.over && !M.inSetup(S.gameId, S.state);
     if (tm && playing) {
       if (S.lastMoves !== S.moves || !S.deadline) { S.deadline = Date.now() + tm.params.sec * 1000; S.lastMoves = S.moves; }
     } else { S.deadline = 0; S.lastMoves = -1; }
@@ -196,15 +196,22 @@
   function autoplay() {
     const tm = timerMod();
     S.deadline = Date.now() + (tm ? tm.params.sec : 30) * 1000;
-    const s = S.state, p = s.turn, m = M.autoMove(S.gameId, s);
-    if (!m || M.guard(S.gameId, s, p, m, S.mods)) return;
-    const snap = snapshot();
-    const e = G[S.gameId].move(s, p, m);
-    if (e) { S.state = JSON.parse(snap); return; }
-    M.after(S.gameId, s, p, S.mods);
-    pushHist(snap);
+    const g = G[S.gameId];
+    const acted = [];
+    for (const p of M.autoSeats(S.gameId, S.state)) {
+      const m = M.autoMove(S.gameId, S.state, p);
+      if (!m || M.guard(S.gameId, S.state, p, m, S.mods)) continue;
+      const snap = snapshot();
+      const e = g.move(S.state, p, m);
+      if (e) { S.state = JSON.parse(snap); continue; }
+      M.after(S.gameId, S.state, p, S.mods);
+      pushHist(snap);
+      acted.push(M.seatName(S.gameId, p));
+      if (S.state.over) break;
+    }
+    if (!acted.length) return;
     S.moves++;
-    const text = 'Время вышло: за игрока «' + M.seatName(S.gameId, p) + '» сходил компьютер';
+    const text = 'Время вышло: за ' + (acted.length > 1 ? 'обоих игроков' : 'игрока «' + acted[0] + '»') + ' сходил компьютер';
     toast(text); noteGuest(text);
     commit();
   }
@@ -218,7 +225,7 @@
       tl.hidden = false;
       const left = Math.max(0, Math.ceil((S.timerEnd - now) / 1000));
       const mine = S.role !== 'local' && S.timerSeat === (S.role === 'host' ? HOST : S.seat);
-      tl.textContent = (mine ? 'Ваше время: ' : 'Время соперника: ') + left + ' с';
+      tl.textContent = (S.timerSeat === -1 ? 'Время на выбор: ' : mine ? 'Ваше время: ' : 'Время соперника: ') + left + ' с';
       tl.className = 'timer' + (left <= 5 ? ' low' : '');
     } else tl.hidden = true;
     if (S.alertEnd) $('alertTime').textContent = Math.max(0, Math.ceil((S.alertEnd - now) / 1000)) + ' с';

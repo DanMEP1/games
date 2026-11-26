@@ -241,3 +241,72 @@ button.pcard.sel { transform: translateY(-10px); box-shadow: 0 0 0 3px #fff; }
 @media (prefers-reduced-motion: reduce) { .alert { animation: none; } }
 .timer { margin-top: 10px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
 .timer.low { color: var(--bad); }
+
+/* --- гомоку --- */
+.gm { grid-template-columns: repeat(15, 1fr); background: #d9b57a; border-radius: 8px; overflow: hidden; border: 3px solid #8a6a3f; }
+.gm .cell { background-image: linear-gradient(#5a3d1a99, #5a3d1a99), linear-gradient(#5a3d1a99, #5a3d1a99); background-size: 100% 1px, 1px 100%; background-position: center; background-repeat: no-repeat; }
+.gm button.cell:not(:disabled):hover { background-color: #c9a566; }
+.stone { width: 84%; height: 84%; border-radius: 50%; display: block; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
+.stone.s0 { background: radial-gradient(circle at 35% 30%, #5a5f6a, #0f1115); }
+.stone.s1 { background: radial-gradient(circle at 35% 30%, #ffffff, #c9ccd2); }
+.stone.s2 { background: #7d838d; border-radius: 22%; }
+.gm .cell.last .stone { box-shadow: 0 0 0 3px var(--accent); }
+.gm .cell.win .stone { box-shadow: 0 0 0 3px #e33; }
+
+/* --- точки и квадраты --- */
+.dots { grid-template-columns: repeat(5, 14px 1fr) 14px; grid-template-rows: repeat(5, 14px 1fr) 14px; aspect-ratio: 1; background: var(--board); border-radius: 12px; padding: 10px; box-sizing: border-box; }
+.dots .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--fg); display: block; align-self: center; justify-self: center; }
+.dots .bx { margin: 3px; border-radius: 6px; }
+.dots .bx.b0 { background: var(--p0); opacity: .75; }
+.dots .bx.b1 { background: var(--p1); opacity: .75; }
+.dots .edge { border: 0; padding: 0; background: var(--line); border-radius: 4px; }
+.dots .edge.h { height: 8px; align-self: center; margin: 0 2px; }
+.dots .edge.v { width: 8px; justify-self: center; margin: 2px 0; }
+.dots .edge:not(:disabled):hover { background: var(--accent); }
+.dots .edge.o0 { background: var(--p0); }
+.dots .edge.o1 { background: var(--p1); }
+.dots .edge.last { box-shadow: 0 0 0 2px var(--accent); }
+.dots .edge:disabled { cursor: default; }
+
+/* --- камень, ножницы, бумага --- */
+.rps-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.rps-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 8px; border-radius: var(--r); border: 2px solid var(--line); background: var(--panel-2); }
+.rps-btn b { font: 700 2.2rem/1 var(--font-display); }
+.rps-btn span { font-weight: 600; font-size: .95rem; }
+.rps-btn:not(:disabled):hover { border-color: var(--accent); }
+.rps-btn.sel { border-color: var(--accent); background: var(--panel); }
+.rps-btn:disabled { cursor: default; }
+.rps-btn:disabled:not(.sel) { opacity: .55; }
+.rps-hist { display: grid; gap: 4px; color: var(--muted); font-size: .93rem; margin-top: 12px; }
+
+/* --- быки и коровы --- */
+.bc-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; margin: 10px 0; }
+.bc-input { font: 700 1.6rem var(--font-display); letter-spacing: .3em; width: 6.2ch; text-align: center; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); }
+.bc-input:disabled { opacity: .5; }
+.digits { display: inline-flex; gap: 4px; vertical-align: middle; }
+.digits b { width: 28px; height: 36px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); display: grid; place-items: center; font: 700 1.1rem var(--font-display); }
+.bc-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .93rem; }
+.bc-h { margin: 0 0 6px; font-size: .9rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
+/* --- домино --- */
+.dom { width: 64px; height: 34px; border-radius: 6px; background: var(--card); color: var(--card-ink); border: 1px solid #0003; display: flex; align-items: center; justify-content: space-around; padding: 0 2px; flex: none; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.dom .sep { width: 2px; height: 70%; background: #0005; }
+.dom .half { display: grid; grid-template-columns: repeat(3, 5px); gap: 1px; }
+.dom .pip { width: 5px; height: 5px; border-radius: 50%; }
+.dom .pip.on { background: var(--card-ink); }
+.dom.back { background: repeating-linear-gradient(45deg, #2a4a8a 0 6px, #213b70 6px 12px); border-color: #fff6; }
+button.dom { cursor: pointer; transition: transform .1s; }
+button.dom:not(:disabled):hover { transform: translateY(-4px); }
+button.dom:disabled { cursor: default; }
+button.dom.playable { box-shadow: 0 0 0 3px var(--accent), 0 2px 0 rgba(0,0,0,.25); }
+button.dom.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px #fff; }
+.row.chain { min-height: 54px; }
+
+/* превращение слова */
+.lw-goal { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.lw-chain { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 6px 0 10px; }
+.lw { display: inline-block; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 700 1.05rem var(--font-display); letter-spacing: .12em; }
+.lw.cur { border-color: var(--p0); box-shadow: 0 0 0 2px color-mix(in srgb, var(--p0) 30%, transparent); }
+.lw.edge { background: var(--p0); border-color: var(--p0); color: #fff; font-size: 1.3rem; }
+.lw-arrow { color: var(--muted); font-weight: 700; }
+.lw-input { width: 9ch; letter-spacing: .15em; }

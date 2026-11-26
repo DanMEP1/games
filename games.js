@@ -477,7 +477,396 @@ const handIdx = (hand, ref) => {
     },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak'];
+  /* ---------- Гомоку (пять в ряд) ---------- */
+  function gmLine(b, r, c, p) {
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const cells = [[r, c]];
+      for (const sg of [1, -1]) {
+        let y = r + dr * sg, x = c + dc * sg;
+        while (y >= 0 && y < 15 && x >= 0 && x < 15 && b[y][x] === p) { cells.push([y, x]); y += dr * sg; x += dc * sg; }
+      }
+      if (cells.length >= 5) return cells;
+    }
+    return null;
+  }
+  G.gomoku = {
+    id: 'gomoku',
+    title: 'Гомоку',
+    blurb: 'Пять в ряд на большом поле 15×15.',
+    rules: 'Игроки по очереди ставят камень на пересечение линий. Побеждает тот, кто первым выстроит пять или больше своих камней подряд: по горизонтали, вертикали или диагонали. Чёрные ходят первыми.',
+    seatLabels: ['Чёрные', 'Белые'],
+    seatColors: ['#15171c', '#f2f2ee'],
+    init() { return { board: Array.from({ length: 15 }, () => Array(15).fill(null)), turn: 0, over: false, winner: null, line: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !int(m.r, 0, 14) || !int(m.c, 0, 14)) return 'Неверная клетка';
+      if (s.board[m.r][m.c] !== null) return 'Клетка занята';
+      s.board[m.r][m.c] = p;
+      s.last = [m.r, m.c];
+      const line = gmLine(s.board, m.r, m.c, p);
+      if (line) { s.over = true; s.winner = p; s.line = line; return null; }
+      if (s.board.every((row) => row.every((x) => x !== null))) { s.over = true; s.winner = -1; return null; }
+      s.turn = 1 - p;
+      return null;
+    },
+    // Пересчёт победы по всему полю (после правок администратора). Камень-преграда имеет значение 2.
+    scan(s) {
+      s.over = false; s.winner = null; s.line = null;
+      for (let r = 0; r < 15; r++) for (let c = 0; c < 15; c++) {
+        const p = s.board[r][c];
+        if (p !== 0 && p !== 1) continue;
+        const l = gmLine(s.board, r, c, p);
+        if (l) { s.over = true; s.winner = p; s.line = l; return; }
+      }
+      if (s.board.every((row) => row.every((x) => x !== null))) { s.over = true; s.winner = -1; }
+    },
+    view(s) { return s; },
+  };
+
+  /* ---------- Точки и квадраты ---------- */
+  const DN = 5;
+  const dBox = (s, r, c) => s.h[r][c] !== null && s.h[r + 1][c] !== null && s.v[r][c] !== null && s.v[r][c + 1] !== null;
+  function dSettle(s) {
+    let a = 0, b = 0, all = true;
+    for (let r = 0; r < DN; r++) for (let c = 0; c < DN; c++) {
+      const x = s.boxes[r][c];
+      if (x === 0) a++; else if (x === 1) b++; else all = false;
+    }
+    s.scores = [a, b];
+    s.over = all;
+    s.winner = all ? (a > b ? 0 : b > a ? 1 : -1) : null;
+  }
+  G.dots = {
+    id: 'dots',
+    title: 'Точки и квадраты',
+    blurb: 'Соединяйте точки и забирайте квадраты. Закрыл квадрат, ходи ещё.',
+    rules: 'Игроки по очереди проводят линию между двумя соседними точками. Кто проведёт четвёртую сторону квадрата, забирает его и ходит ещё раз. Когда все 25 квадратов разобраны, побеждает тот, у кого их больше.',
+    seatLabels: ['Красные', 'Синие'],
+    seatColors: ['var(--p0)', 'var(--p1)'],
+    boxDone: dBox,
+    settle: dSettle,
+    init() {
+      return {
+        h: Array.from({ length: DN + 1 }, () => Array(DN).fill(null)),
+        v: Array.from({ length: DN }, () => Array(DN + 1).fill(null)),
+        boxes: Array.from({ length: DN }, () => Array(DN).fill(null)),
+        scores: [0, 0], turn: 0, over: false, winner: null, last: null,
+      };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || (m.t !== 'h' && m.t !== 'v')) return 'Неверная линия';
+      const rows = m.t === 'h' ? DN + 1 : DN, cols = m.t === 'h' ? DN : DN + 1;
+      if (!int(m.r, 0, rows - 1) || !int(m.c, 0, cols - 1)) return 'Неверная линия';
+      const arr = m.t === 'h' ? s.h : s.v;
+      if (arr[m.r][m.c] !== null) return 'Линия уже проведена';
+      arr[m.r][m.c] = p;
+      s.last = { t: m.t, r: m.r, c: m.c };
+      const cand = m.t === 'h' ? [[m.r - 1, m.c], [m.r, m.c]] : [[m.r, m.c - 1], [m.r, m.c]];
+      let gain = 0;
+      for (const [r, c] of cand) {
+        if (r >= 0 && r < DN && c >= 0 && c < DN && s.boxes[r][c] === null && dBox(s, r, c)) { s.boxes[r][c] = p; gain++; }
+      }
+      dSettle(s);
+      if (!s.over && !gain) s.turn = 1 - p;
+      return null;
+    },
+    view(s) { return s; },
+  };
+
+  /* ---------- Камень, ножницы, бумага ---------- */
+  const RPS_BEATS = { r: 's', s: 'p', p: 'r' };
+  G.rps = {
+    id: 'rps',
+    title: 'Камень, ножницы, бумага',
+    blurb: 'Игра до трёх побед. Выбор делается тайно и одновременно.',
+    rules: 'В каждом раунде оба игрока тайно выбирают камень, ножницы или бумагу. Камень бьёт ножницы, ножницы бьют бумагу, бумага бьёт камень. Одинаковый выбор считается ничьей раунда. Игра идёт до трёх побед в раундах.',
+    seatLabels: null,
+    init() { return { picks: [null, null], score: [0, 0], history: [], round: 1, to: 3, turn: -1, over: false, winner: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (!m || !(m.pick in RPS_BEATS)) return 'Неверный выбор';
+      if (s.picks[p] !== null) return 'Вы уже выбрали';
+      s.picks[p] = m.pick;
+      if (s.picks[0] === null || s.picks[1] === null) return null;
+      const a = s.picks[0], b = s.picks[1];
+      let w = a === b ? -1 : RPS_BEATS[a] === b ? 0 : 1;
+      if (s._reverse && w !== -1) w = 1 - w;
+      s.history.push({ a, b, w });
+      s.picks = [null, null];
+      s.round++;
+      if (w >= 0) { s.score[w]++; if (s.score[w] >= s.to) { s.over = true; s.winner = w; } }
+      return null;
+    },
+    view(s, p) {
+      return {
+        simul: true, turn: -1, over: s.over, winner: s.winner, score: s.score.slice(), round: s.round, to: s.to,
+        mine: s.picks[p], oppPicked: s.picks[1 - p] !== null, history: s.history, reverse: !!s._reverse,
+      };
+    },
+  };
+
+  /* ---------- Быки и коровы ---------- */
+  const bcValid = (x) => typeof x === 'string' && /^\d{4}$/.test(x) && new Set(x).size === 4;
+  const bcRandom = () => shuffle('0123456789'.split('')).slice(0, 4).join('');
+  function bcScore(secret, guess) {
+    let b = 0, c = 0;
+    for (let i = 0; i < 4; i++) { if (guess[i] === secret[i]) b++; else if (secret.includes(guess[i])) c++; }
+    return { b, c };
+  }
+  G.bulls = {
+    id: 'bulls',
+    title: 'Быки и коровы',
+    blurb: 'Угадайте число соперника по подсказкам.',
+    rules: 'Каждый тайно загадывает четырёхзначное число из разных цифр (ведущий ноль разрешён). Потом игроки по очереди называют числа соперника. Бык: цифра угадана и стоит на своём месте. Корова: цифра есть в числе, но стоит на другом месте. Побеждает тот, кто первым назовёт число целиком.',
+    seatLabels: null,
+    free: (m) => !!(m && (m.secret || m.random)),
+    score: bcScore,
+    valid: bcValid,
+    init() { return { phase: 'setup', secrets: [null, null], guesses: [[], []], hints: [[], []], turn: 0, over: false, winner: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (!m) return 'Неверный ход';
+      if (s.phase === 'setup') {
+        if (s.secrets[p] !== null) return 'Вы уже загадали число';
+        if (m.random) s.secrets[p] = bcRandom();
+        else if (bcValid(m.secret)) s.secrets[p] = m.secret;
+        else return 'Нужны четыре разные цифры';
+        if (s.secrets[0] !== null && s.secrets[1] !== null) { s.phase = 'play'; s.turn = 0; }
+        return null;
+      }
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!bcValid(m.guess)) return 'Нужны четыре разные цифры';
+      const r = bcScore(s.secrets[1 - p], m.guess);
+      s.guesses[p].push({ g: m.guess, b: r.b, c: r.c });
+      if (r.b === 4) { s.over = true; s.winner = p; return null; }
+      s.turn = 1 - p;
+      return null;
+    },
+    view(s, p) {
+      return {
+        phase: s.phase, turn: s.turn, over: s.over, winner: s.winner,
+        hasSecret: [s.secrets[0] !== null, s.secrets[1] !== null], mySecret: s.secrets[p],
+        myGuesses: s.guesses[p], oppGuesses: s.guesses[1 - p], hints: s.hints[p],
+        oppSecret: s.over ? s.secrets[1 - p] : null,
+      };
+    },
+  };
+
+  /* ---------- Домино ---------- */
+  const domEnds = (s) => (s.chain.length ? [s.chain[0][0], s.chain[s.chain.length - 1][1]] : null);
+  const domPlayable = (hand, ends) => {
+    const out = [];
+    hand.forEach((t, i) => { if (!ends || t[0] === ends[0] || t[1] === ends[0] || t[0] === ends[1] || t[1] === ends[1]) out.push(i); });
+    return out;
+  };
+  const domSum = (hand) => hand.reduce((a, t) => a + t[0] + t[1], 0);
+  G.domino = {
+    id: 'domino',
+    title: 'Домино',
+    blurb: 'Классическое домино на двоих с базаром.',
+    rules: 'У каждого по 7 костей, остальные лежат в базаре. Кость кладут к одному из концов цепочки так, чтобы значения совпали. Нет подходящей кости, берёте из базара, пока не появится. Когда базар пуст, а ходить нечем, говорите «пас». Выигрывает тот, кто первым избавился от всех костей. Если оба пасуют подряд, побеждает тот, у кого меньше очков на руках.',
+    seatLabels: null,
+    ends: domEnds,
+    playable: domPlayable,
+    init() {
+      const t = [];
+      for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) t.push([a, b]);
+      shuffle(t);
+      const hands = [t.splice(0, 7), t.splice(0, 7)];
+      let start = 0, best = -1;
+      hands.forEach((hd, p) => hd.forEach((x) => { const sc = x[0] === x[1] ? 100 + x[0] : x[0] + x[1]; if (sc > best) { best = sc; start = p; } }));
+      return { hands, stock: t, chain: [], turn: start, passes: 0, over: false, winner: null };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m) return 'Неверный ход';
+      const hand = s.hands[p];
+      const ends = domEnds(s);
+      const can = domPlayable(hand, ends);
+      if (m.place) {
+        const i = m.place.i, side = m.place.side;
+        if (!int(i, 0, hand.length - 1)) return 'Нет такой кости';
+        const t = hand[i];
+        let placed;
+        if (!ends) placed = [t[0], t[1]];
+        else if (side === 'L') {
+          if (t[1] === ends[0]) placed = [t[0], t[1]]; else if (t[0] === ends[0]) placed = [t[1], t[0]]; else return 'Кость не подходит слева';
+        } else if (side === 'R') {
+          if (t[0] === ends[1]) placed = [t[0], t[1]]; else if (t[1] === ends[1]) placed = [t[1], t[0]]; else return 'Кость не подходит справа';
+        } else return 'Выберите сторону';
+        hand.splice(i, 1);
+        if (!ends || side === 'R') s.chain.push(placed); else s.chain.unshift(placed);
+        s.passes = 0;
+        if (!hand.length) { s.over = true; s.winner = p; return null; }
+        s.turn = 1 - p;
+        return null;
+      }
+      if (m.draw) {
+        if (can.length) return 'У вас есть подходящая кость';
+        if (!s.stock.length) return 'Базар пуст';
+        hand.push(s.stock.pop());
+        return null;
+      }
+      if (m.pass) {
+        if (can.length) return 'У вас есть подходящая кость';
+        if (s.stock.length) return 'Сначала возьмите из базара';
+        s.passes++;
+        if (s.passes >= 2) {
+          const a = domSum(s.hands[0]), b = domSum(s.hands[1]);
+          s.over = true; s.winner = a < b ? 0 : b < a ? 1 : -1;
+        } else s.turn = 1 - p;
+        return null;
+      }
+      return 'Неверный ход';
+    },
+    view(s, p) {
+      return {
+        hand: s.hands[p], oppCount: s.hands[1 - p].length, stockCount: s.stock.length, chain: s.chain,
+        turn: s.turn, over: s.over, winner: s.winner, passes: s.passes,
+        oppHand: s.over ? s.hands[1 - p] : null,
+      };
+    },
+  };
+
+  /* ---------- Очко (21) ---------- */
+  const bjVal = (c) => ({ 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 2, 12: 3, 13: 4, 14: 11 })[c.r];
+  const bjTotal = (hand, goal) => (hand.length === 2 && hand[0].r === 14 && hand[1].r === 14 ? goal : hand.reduce((a, c) => a + bjVal(c), 0));
+  function bjFinish(s) {
+    const goal = s.goal;
+    const t0 = bjTotal(s.hands[0], goal), t1 = bjTotal(s.hands[1], goal);
+    s.over = true;
+    s.winner = t0 > t1 ? 0 : t1 > t0 ? 1 : -1;
+  }
+  G.bj21 = {
+    id: 'bj21',
+    title: 'Очко',
+    blurb: 'Наберите 21 очко и не перебирайте.',
+    rules: 'Колода из 36 карт. Валет стоит 2 очка, дама 3, король 4, туз 11, остальные карты по номиналу. У каждого по две закрытые карты. По очереди берите карты или говорите «хватит». Цель в 21 очко: у кого ближе к ней, тот и победил, а перебор означает проигрыш. Два туза подряд дают 21 сразу. Первым ходит игрок 1.',
+    seatLabels: null,
+    total: bjTotal,
+    finish: bjFinish,
+    init() {
+      const deck = [];
+      for (const su of ['S', 'H', 'D', 'C']) for (let r = 6; r <= 14; r++) deck.push({ r, s: su });
+      shuffle(deck);
+      const hands = [[deck.pop(), deck.pop()], [deck.pop(), deck.pop()]];
+      return { deck, hands, stood: [false, false], goal: 21, turn: 0, over: false, winner: null };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m) return 'Неверный ход';
+      if (m.hit) {
+        if (!s.deck.length) return 'Колода пуста';
+        s.hands[p].push(s.deck.pop());
+        const t = bjTotal(s.hands[p], s.goal);
+        if (t > s.goal) { s.over = true; s.winner = 1 - p; return null; }
+        if (t < s.goal) return null;
+      } else if (!m.stand) return 'Неверный ход';
+      s.stood[p] = true;
+      if (s.stood[0] && s.stood[1]) bjFinish(s);
+      else s.turn = s.stood[1 - p] ? p : 1 - p;
+      return null;
+    },
+    view(s, p) {
+      return {
+        hand: s.hands[p], total: bjTotal(s.hands[p], s.goal), goal: s.goal, deckCount: s.deck.length,
+        oppCount: s.hands[1 - p].length, stood: s.stood[p], oppStood: s.stood[1 - p],
+        turn: s.turn, over: s.over, winner: s.winner,
+        oppHand: s.over ? s.hands[1 - p] : null, oppTotal: s.over ? bjTotal(s.hands[1 - p], s.goal) : null,
+      };
+    },
+  };
+
+  /* ---------- Превращение слова ---------- */
+  const WORDS = root.WORDLIST || (typeof require !== 'undefined' ? require('./words.js').WORDLIST : {});
+  const PAIRS = root.WORDPAIRS || (typeof require !== 'undefined' ? require('./words.js').WORDPAIRS : []);
+  const WSET = {};
+  const wset = (len) => (WSET[len] || (WSET[len] = new Set((WORDS[len] || '').split(' ').filter(Boolean))));
+  const wnorm = (x) => String(x || '').trim().toLowerCase().replace(/ё/g, 'е');
+  const wdiff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+  const wlist = (len) => Array.from(wset(len));
+  /* Кратчайший путь от слова a к b по словарю (массив слов от a до b) или null. */
+  function wpath(a, b, banned) {
+    if (a === b) return [a];
+    const ws = wlist(a.length).filter((w) => !banned || !banned(w) || w === b);
+    const prev = new Map([[a, null]]);
+    const q = [a];
+    for (let qi = 0; qi < q.length; qi++) {
+      const x = q[qi];
+      for (const y of ws) {
+        if (prev.has(y) || wdiff(x, y) !== 1) continue;
+        prev.set(y, x);
+        if (y === b) { const out = [y]; let c = x; while (c !== null) { out.push(c); c = prev.get(c); } return out.reverse(); }
+        q.push(y);
+      }
+    }
+    return null;
+  }
+  /* Ход игрока p: слово word. Возвращает ошибку или null; без смены очереди. */
+  function wcheck(s, p, word) {
+    const ch = s.chains[p], cur = ch[ch.length - 1];
+    if (!word) return 'Введите слово';
+    if (word.length !== cur.length) return 'Длина слова должна быть ' + cur.length;
+    if (wdiff(word, cur) !== 1) return 'Нужно изменить ровно одну букву';
+    if (ch.includes(word)) return 'Это слово уже было в вашей цепочке';
+    if (word !== s.target && !wset(word.length).has(word)) return 'Такого слова нет в словаре (нужно существительное)';
+    return null;
+  }
+  G.ladder = {
+    id: 'ladder',
+    title: 'Превращение слова',
+    blurb: 'Измените слово в другое по одной букве.',
+    rules: 'Оба игрока получают одно и то же начальное слово и цель, например ДЕНЬ → НОЧЬ. За ход меняется ровно одна буква, и каждое новое слово должно быть существительным в начальной форме (словарь встроен). Цепочки у игроков свои, чужую вы не видите, только число шагов. Побеждает тот, кто первым дойдёт до слова-цели; если первый игрок дошёл первым, второй получает последний ход, и если дошёл тоже, это ничья. Вместо хода можно вернуться на шаг назад.',
+    seatLabels: null,
+    wpath, wnorm, wset,
+    hint(s, p, banned) {
+      const ch = s.chains[p];
+      const used = new Set(ch);
+      const path = wpath(ch[ch.length - 1], s.target, (w) => used.has(w) || (banned && banned(w)));
+      return path && path.length > 1 ? path[1] : null;
+    },
+    init() {
+      const pr = PAIRS[rnd(PAIRS.length)];
+      const flip = Math.random() < 0.5;
+      const a = flip ? pr[1] : pr[0], b = flip ? pr[0] : pr[1];
+      return { start: a, target: b, best: pr[2], chains: [[a], [a]], done0: false, hints: [null, null], turn: 0, over: false, winner: null };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m) return 'Неверный ход';
+      const ch = s.chains[p];
+      if (m.back) {
+        if (ch.length < 2) return 'Дальше назад некуда';
+        ch.pop();
+      } else {
+        const w = wnorm(m.word), e = wcheck(s, p, w);
+        if (e) return e;
+        ch.push(w);
+        s.hints[p] = null;
+      }
+      const reached = ch[ch.length - 1] === s.target;
+      if (p === 0) { if (reached) s.done0 = true; s.turn = 1; return null; }
+      if (reached) { s.over = true; s.winner = s.done0 ? -1 : 1; }
+      else if (s.done0) { s.over = true; s.winner = 0; }
+      else s.turn = 0;
+      return null;
+    },
+    view(s, p) {
+      return {
+        turn: s.turn, over: s.over, winner: s.winner, start: s.start, target: s.target, best: s.best,
+        myChain: s.chains[p].slice(), oppLen: s.chains[1 - p].length - 1, oppChain: s.over ? s.chains[1 - p].slice() : null,
+        oppDone: s.chains[1 - p][s.chains[1 - p].length - 1] === s.target, hint: s.hints[p],
+      };
+    },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -17,11 +17,15 @@
   const SEAT = { key: 'seat', label: 'Игрок', type: 'seat' };
   const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'bs'];
-  const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers'];
-  const PENALTY = (g) => (g === 'durak'
-    ? [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']]
-    : [['skip', 'Потерять ход'], ['none', 'Без штрафа']]);
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder'];
+  const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'gomoku', 'dots'];
+  const PENALTY = (g) => {
+    if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
+    if (g === 'domino') return [['cards', 'Взять 2 кости из базара'], ['none', 'Без штрафа']];
+    if (g === 'bj21') return [['cards', 'Взять 1 карту'], ['none', 'Без штрафа']];
+    if (g === 'rps') return [['point', 'Соперник получает очко'], ['none', 'Без штрафа']];
+    return [['skip', 'Потерять ход'], ['none', 'Без штрафа']];
+  };
   const T_LIMIT = num('limit', 'Секунд, чтобы спрятать', 2, 15);
   const T_PEN = sel('penalty', 'Штраф, если не успел', PENALTY);
 
@@ -111,6 +115,79 @@
       desc: 'Игроки обмениваются всеми картами на руках.' },
     { id: 'dk_shuffle', kind: 'action', title: 'Перемешать колоду', games: ['durak'], params: [],
       desc: 'Порядок карт в колоде меняется, козырная карта внизу остаётся.' },
+
+    /* ----- гомоку ----- */
+    { id: 'gm_radius', kind: 'persistent', title: 'Ходить только рядом с камнями', games: ['gomoku'], params: [num('n', 'Не дальше (клеток)', 1, 3)],
+      desc: 'Новый камень нужно ставить не дальше выбранного числа клеток от любого камня на поле.' },
+    { id: 'gm_wall', kind: 'action', title: 'Поставить камень-преграду', games: ['gomoku'],
+      params: [num('row', 'Ряд (1-15)', 1, 15), num('col', 'Колонка (1-15)', 1, 15)], desc: 'Серый камень занимает клетку и не принадлежит никому.' },
+    { id: 'gm_set', kind: 'action', title: 'Поставить или убрать камень', games: ['gomoku'],
+      params: [num('row', 'Ряд (1-15)', 1, 15), num('col', 'Колонка (1-15)', 1, 15), sel('value', 'Что поставить', [['0', 'Чёрный камень'], ['1', 'Белый камень'], ['x', 'Убрать']])],
+      desc: 'Победа пересчитывается по всему полю.' },
+    { id: 'play_gm', kind: 'action', title: 'Сходить за игрока', games: ['gomoku'],
+      params: [SEAT, num('row', 'Ряд (1-15)', 1, 15), num('col', 'Колонка (1-15)', 1, 15)], desc: 'Камень ставится за выбранного игрока.' },
+    { id: 'gm_swap', kind: 'action', title: 'Поменять цвета всех камней', games: ['gomoku'], params: [],
+      desc: 'Чёрные становятся белыми, белые чёрными. Преграды остаются.' },
+
+    /* ----- точки и квадраты ----- */
+    { id: 'dots_fill', kind: 'action', title: 'Закрасить квадрат за игрока', games: ['dots'],
+      params: [SEAT, num('row', 'Ряд (1-5)', 1, 5), num('col', 'Колонка (1-5)', 1, 5)], desc: 'Квадрат переходит к игроку, счёт пересчитывается.' },
+    { id: 'dots_edge', kind: 'action', title: 'Провести линию за игрока', games: ['dots'],
+      params: [SEAT, sel('type', 'Линия', [['h', 'Горизонтальная'], ['v', 'Вертикальная']]), num('row', 'Ряд (1-6)', 1, 6), num('col', 'Колонка (1-6)', 1, 6)],
+      desc: 'У горизонтальной колонки 1-5, у вертикальной ряды 1-5. Остальное игра отклонит.' },
+
+    /* ----- камень, ножницы, бумага ----- */
+    { id: 'rps_reveal', kind: 'persistent', title: 'Показать игроку выбор соперника', games: ['rps'], params: [SEAT],
+      desc: 'Игрок видит, что выбрал соперник, ещё до своего выбора.' },
+    { id: 'rps_pick', kind: 'action', title: 'Сделать выбор за игрока', games: ['rps'],
+      params: [SEAT, sel('pick', 'Выбор', [['r', 'Камень'], ['s', 'Ножницы'], ['p', 'Бумага']])], desc: 'Если соперник уже выбрал, раунд сразу разыгрывается.' },
+    { id: 'rps_point', kind: 'action', title: 'Добавить очко игроку', games: ['rps'],
+      params: [SEAT, num('n', 'Сколько очков', 1, 2)], desc: 'Игра идёт до трёх очков.' },
+    { id: 'rps_reverse', kind: 'action', title: 'Перевернуть правила', games: ['rps'], params: [],
+      desc: 'Включает или выключает режим, где побеждает проигрывающий выбор: ножницы бьют камень, а камень бьёт бумагу.' },
+
+    /* ----- быки и коровы ----- */
+    { id: 'bulls_reveal', kind: 'persistent', title: 'Показать игроку число соперника', games: ['bulls'], params: [SEAT],
+      desc: 'Игрок видит загаданное число соперника.' },
+    { id: 'bulls_hint', kind: 'action', title: 'Подсказка: открыть одну цифру', games: ['bulls'], params: [SEAT],
+      desc: 'Игроку открывается одна цифра числа соперника вместе с её местом.' },
+    { id: 'play_bulls', kind: 'action', title: 'Назвать число за игрока', games: ['bulls'],
+      params: [SEAT, num('guess', 'Число (0-9999)', 0, 9999)], desc: 'Нужны четыре разные цифры, ведущие нули добавляются.' },
+
+    /* ----- превращение слова ----- */
+    { id: 'ladder_reveal', kind: 'persistent', title: 'Показать игроку цепочку соперника', games: ['ladder'], params: [SEAT],
+      desc: 'Игрок видит все слова, которые написал соперник.' },
+    { id: 'ladder_ban', kind: 'persistent', title: 'Запретить букву', games: ['ladder'],
+      params: [SEAT, sel('letter', 'Буква', 'аеиклмнорстьчя'.split('').map((x) => [x, x.toUpperCase()]))],
+      desc: 'Игрок не может писать слова с этой буквой. Старые слова цепочки остаются.' },
+    { id: 'ladder_hint', kind: 'action', title: 'Подсказка: следующее слово', games: ['ladder'], params: [SEAT],
+      desc: 'Игроку показывается слово на кратчайшем пути к цели.' },
+    { id: 'ladder_give', kind: 'action', title: 'Продвинуть игрока на шаг', games: ['ladder'], params: [SEAT],
+      desc: 'К цепочке игрока добавляется слово с кратчайшего пути, ход при этом не тратится. Не работает за один шаг до цели.' },
+    { id: 'ladder_back', kind: 'action', title: 'Отбросить игрока назад', games: ['ladder'],
+      params: [SEAT, num('n', 'На сколько слов', 1, 5)], desc: 'Из конца цепочки игрока убираются слова, но начальное остаётся.' },
+    { id: 'ladder_new', kind: 'action', title: 'Новая пара слов', games: ['ladder'], params: [],
+      desc: 'Выбирается другая пара слов, цепочки обоих игроков начинаются заново.' },
+
+    /* ----- домино ----- */
+    { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
+      desc: 'Игрок видит все кости соперника.' },
+    { id: 'dom_deal', kind: 'action', title: 'Выдать кости из базара', games: ['domino'],
+      params: [SEAT, num('n', 'Сколько костей', 1, 6)], desc: 'Кости берутся из базара.' },
+    { id: 'dom_discard', kind: 'action', title: 'Забрать случайные кости', games: ['domino'],
+      params: [SEAT, num('n', 'Сколько костей', 1, 6)], desc: 'Кости выходят из игры. Если рука опустела, игрок побеждает.' },
+    { id: 'dom_swaphands', kind: 'action', title: 'Поменять руки игроков', games: ['domino'], params: [],
+      desc: 'Игроки обмениваются всеми костями.' },
+
+    /* ----- очко ----- */
+    { id: 'bj_peek', kind: 'persistent', title: 'Показать игроку карты соперника', games: ['bj21'], params: [SEAT],
+      desc: 'Игрок видит карты соперника.' },
+    { id: 'bj_deal', kind: 'action', title: 'Выдать карты из колоды', games: ['bj21'],
+      params: [SEAT, num('n', 'Сколько карт', 1, 3)], desc: 'При переборе игрок проигрывает сразу.' },
+    { id: 'bj_discard', kind: 'action', title: 'Забрать последнюю карту', games: ['bj21'], params: [SEAT],
+      desc: 'У игрока исчезает последняя взятая карта. Одну карту оставить нужно.' },
+    { id: 'bj_goal', kind: 'action', title: 'Сменить цель игры', games: ['bj21'], params: [num('n', 'Новая цель (15-30)', 15, 30)],
+      desc: 'Вместо 21 нужно набрать выбранное число. Перебор пересчитывается сразу.' },
   ];
 
   // Список вариантов у параметра может зависеть от игры (штрафы учителя).
@@ -150,7 +227,15 @@
   };
 
   const hasOver = (s) => s.over;
-  const inPlay = (gameId, s) => !s.over && !(gameId === 'bs' && s.phase !== 'play');
+  M.inSetup = (gameId, s) => (gameId === 'bs' || gameId === 'bulls') && s.phase !== 'play';
+  M.simul = (gameId) => gameId === 'rps';
+  /* Кто должен сходить: у «Камня, ножниц, бумаги» оба сразу. */
+  M.autoSeats = (gameId, s) => {
+    if (gameId === 'rps') return [0, 1].filter((p) => s.picks[p] === null);
+    if (gameId === 'bulls' && s.phase === 'setup') return [0, 1].filter((p) => s.secrets[p] === null);
+    return [s.turn];
+  };
+  const inPlay = (gameId, s) => !s.over && !M.inSetup(gameId, s);
 
   /* Вызывается перед ходом игрока. Возвращает текст ошибки или null. */
   M.guard = (gameId, s, p, m, mods) => {
@@ -161,7 +246,17 @@
         const other = G.reversi.legal(s.board, p).some(([r, c]) => !((r === 0 || r === 7) && (c === 0 || c === 7)));
         if (other) return 'Углы под запретом: выберите другой ход';
       }
+      if (mod.id === 'ladder_ban' && gameId === 'ladder' && mod.params.seat === p && m && typeof m.word === 'string' && G.ladder.wnorm(m.word).includes(mod.params.letter)) return 'Администратор запретил букву «' + mod.params.letter.toUpperCase() + '»';
       if (mod.id === 'dk_limit' && gameId === 'durak' && m && m.attack && s.table.length >= mod.params.n) return 'Лимит карт на столе: ' + mod.params.n;
+      if (mod.id === 'gm_radius' && gameId === 'gomoku' && m && Number.isInteger(m.r) && Number.isInteger(m.c)) {
+        let any = false, close = false;
+        for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) {
+          if (s.board[y][x] === null) continue;
+          any = true;
+          if (Math.abs(y - m.r) <= mod.params.n && Math.abs(x - m.c) <= mod.params.n) close = true;
+        }
+        if (any && !close) return 'Ставить можно не дальше ' + mod.params.n + ' от других камней';
+      }
     }
     return null;
   };
@@ -171,7 +266,7 @@
     mods = mods || [];
     if (s.over && s.winner !== null && s.winner !== -1 && mods.some((m) => m.id === 'misere')) s.winner = 1 - s.winner;
     if (s.over) return;
-    if (gameId === 'bs' && s.phase !== 'play') return;
+    if (M.inSetup(gameId, s)) return;
     const g = G[gameId];
     const canMove = (q) => !g.legal || g.legal(s.board, q).length > 0;
     if (s._skip && s.turn !== p && s._skip[s.turn] && canMove(p)) { s._skip[s.turn] = false; s.turn = p; }
@@ -182,25 +277,32 @@
   /* Штраф за то, что игрок не успел спрятать карты. Возвращает подпись для объявления или ''. */
   M.penalty = (gameId, s, seat, kind) => {
     if (kind === 'cards') {
-      if (gameId !== 'durak') return '';
-      const before = s.hands[seat].length;
-      M.run('durak', s, 'dk_deal', { seat, n: 2 });
-      const got = s.hands[seat].length - before;
-      return got ? 'берёт ' + got + ' из колоды' : 'колода пуста, штраф не применён';
+      const spec = { durak: ['dk_deal', 2, 'из колоды'], domino: ['dom_deal', 2, 'из базара'], bj21: ['bj_deal', 1, 'из колоды'] }[gameId];
+      if (!spec) return '';
+      const size = () => (gameId === 'durak' || gameId === 'domino' || gameId === 'bj21' ? s.hands[seat].length : 0);
+      const before = size();
+      M.run(gameId, s, spec[0], { seat, n: spec[1] });
+      const got = size() - before;
+      return got ? 'берёт ' + got + ' ' + spec[2] : 'колода пуста, штраф не применён';
     }
     if (kind === 'skip') {
-      if (s.over || (gameId === 'bs' && s.phase !== 'play') || gameId === 'durak') return '';
+      if (s.over || M.inSetup(gameId, s) || gameId === 'durak' || gameId === 'rps' || gameId === 'domino' || gameId === 'bj21') return '';
       if (s.turn === seat) s.turn = 1 - seat;
       else { s._skip = s._skip || [false, false]; s._skip[seat] = true; }
       return 'теряет ход';
+    }
+    if (kind === 'point' && gameId === 'rps' && !s.over) {
+      s.score[1 - seat]++;
+      if (s.score[1 - seat] >= s.to) { s.over = true; s.winner = 1 - seat; }
+      return 'соперник получает очко';
     }
     return '';
   };
 
   /* Ход за игрока, у которого вышло время: простая стратегия, не всегда лучшая. */
-  M.autoMove = (gameId, s) => {
+  M.autoMove = (gameId, s, seat) => {
     if (s.over) return null;
-    const g = G[gameId], p = s.turn;
+    const g = G[gameId], p = seat === undefined ? s.turn : seat;
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     if (gameId === 'ttt') { const e = []; s.board.forEach((x, i) => { if (x === null) e.push({ i }); }); return e.length ? pick(e) : null; }
     if (gameId === 'c4') { const e = []; for (let c = 0; c < 7; c++) if (s.board[0][c] === null) e.push({ c }); return e.length ? pick(e) : null; }
@@ -211,6 +313,55 @@
       const e = [];
       for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) if (s.shots[p][r][c] === 0) e.push({ fire: [r, c] });
       return e.length ? pick(e) : null;
+    }
+    if (gameId === 'gomoku') {
+      const near = (r, c) => {
+        for (let y = Math.max(0, r - 2); y <= Math.min(14, r + 2); y++) for (let x = Math.max(0, c - 2); x <= Math.min(14, c + 2); x++) if (s.board[y][x] !== null) return true;
+        return false;
+      };
+      const cells = []; let any = false;
+      for (let r = 0; r < 15; r++) for (let c = 0; c < 15; c++) {
+        if (s.board[r][c] !== null) any = true; else if (near(r, c)) cells.push({ r, c });
+      }
+      if (!any) return { r: 7, c: 7 };
+      return cells.length ? pick(cells) : null;
+    }
+    if (gameId === 'dots') {
+      const sides = (r, c) => [s.h[r][c], s.h[r + 1][c], s.v[r][c], s.v[r][c + 1]].filter((x) => x !== null).length;
+      const edges = [];
+      for (let r = 0; r <= 5; r++) for (let c = 0; c < 5; c++) if (s.h[r][c] === null) edges.push({ t: 'h', r, c });
+      for (let r = 0; r < 5; r++) for (let c = 0; c <= 5; c++) if (s.v[r][c] === null) edges.push({ t: 'v', r, c });
+      if (!edges.length) return null;
+      const adj = (e) => (e.t === 'h' ? [[e.r - 1, e.c], [e.r, e.c]] : [[e.r, e.c - 1], [e.r, e.c]]).filter(([r, c]) => r >= 0 && r < 5 && c >= 0 && c < 5);
+      const gain = edges.filter((e) => adj(e).some(([r, c]) => sides(r, c) === 3));
+      if (gain.length) return pick(gain);
+      const safe = edges.filter((e) => !adj(e).some(([r, c]) => sides(r, c) === 2));
+      return pick(safe.length ? safe : edges);
+    }
+    if (gameId === 'ladder') {
+      const w = g.hint(s, p);
+      if (w) return { word: w };
+      return s.chains[p].length > 1 ? { back: true } : null;
+    }
+    if (gameId === 'rps') return s.picks[p] === null ? { pick: pick(['r', 's', 'p']) } : null;
+    if (gameId === 'bulls') {
+      if (s.phase === 'setup') return s.secrets[p] === null ? { random: true } : null;
+      const all = [];
+      for (let n = 0; n < 10000; n++) { const x = String(n).padStart(4, '0'); if (g.valid(x)) all.push(x); }
+      const ok = all.filter((x) => s.guesses[p].every((h) => { const r = g.score(x, h.g); return r.b === h.b && r.c === h.c; }));
+      return { guess: pick(ok.length ? ok : all) };
+    }
+    if (gameId === 'domino') {
+      const hand = s.hands[p], ends = g.ends(s), idx = g.playable(hand, ends);
+      if (idx.length) {
+        idx.sort((a, b) => (hand[b][0] + hand[b][1]) - (hand[a][0] + hand[a][1]));
+        const i = idx[0], tl = hand[i];
+        return { place: { i, side: !ends || tl[0] === ends[1] || tl[1] === ends[1] ? 'R' : 'L' } };
+      }
+      return s.stock.length ? { draw: true } : { pass: true };
+    }
+    if (gameId === 'bj21') {
+      return g.total(s.hands[p], s.goal) < 17 && s.deck.length ? { hit: true } : { stand: true };
     }
     // дурак
     const def = 1 - s.attacker;
@@ -244,6 +395,13 @@
     else if (gameId === 'c4') { v.board = nulls(6, 7); v.line = null; v.last = null; }
     else if (gameId === 'reversi' || gameId === 'checkers') { v.board = nulls(8, 8); v.last = null; }
     else if (gameId === 'bs') { v.mine = zeros(10); v.incoming = zeros(10); v.myShots = zeros(10); v.last = null; v.oppFleet = null; }
+    else if (gameId === 'gomoku') { v.board = nulls(15, 15); v.line = null; v.last = null; }
+    else if (gameId === 'dots') { v.h = nulls(6, 5); v.v = nulls(5, 6); v.boxes = nulls(5, 5); v.last = null; }
+    else if (gameId === 'rps') { v.history = []; v.mine = null; v.oppPicked = false; v.score = [0, 0]; }
+    else if (gameId === 'bulls') { v.mySecret = null; v.myGuesses = []; v.oppGuesses = []; v.hints = []; }
+    else if (gameId === 'ladder') { v.myChain = []; v.oppLen = 0; v.oppChain = null; v.start = '???'; v.target = '???'; v.hint = null; }
+    else if (gameId === 'domino') { v.hand = v.hand.map(() => [-1, -1]); v.chain = []; v.oppHand = null; }
+    else if (gameId === 'bj21') { v.hand = v.hand.map(() => ({ r: 0, s: '?' })); v.total = null; v.oppHand = null; }
     else if (gameId === 'durak') {
       v.hand = v.hand.map((c, i) => ({ r: 0, s: '?', i }));
       v.table = v.table.map((t) => ({ a: BACK(), d: t.d ? BACK() : null }));
@@ -276,6 +434,11 @@
     if (god) {
       if (gameId === 'bs') v.oppFleet = fleetGrid(s.fleets[1 - p]);
       if (gameId === 'durak') v.oppHand = s.hands[1 - p].map((c) => ({ r: c.r, s: c.s }));
+      if (gameId === 'bj21') v.oppHand = s.hands[1 - p].map((c) => ({ r: c.r, s: c.s }));
+      if (gameId === 'domino') v.oppHand = s.hands[1 - p].map((x) => x.slice());
+      if (gameId === 'bulls') v.oppSecret = s.secrets[1 - p];
+      if (gameId === 'rps') v.oppPick = s.picks[1 - p];
+      if (gameId === 'ladder') v.oppChain = s.chains[1 - p].slice();
     }
     // Игрок сам спрятал карты от учителя: скрываем на стороне хозяина, как и при blind.
     if (opts && opts.hide && opts.hide[p] && !god) { blind(gameId, v); v.selfHidden = true; }
@@ -285,6 +448,11 @@
       else if (mod.id === 'bs_reveal' && gameId === 'bs' && seat === p) v.oppFleet = fleetGrid(s.fleets[1 - p]);
       else if (mod.id === 'dk_peek' && gameId === 'durak' && seat === p) v.oppHand = s.hands[1 - p].map((c) => ({ r: c.r, s: c.s }));
       else if (mod.id === 'dk_hidetrump' && gameId === 'durak' && !god) { v.trump = '?'; v.trumpCard = null; }
+      else if (mod.id === 'bj_peek' && gameId === 'bj21' && seat === p) v.oppHand = s.hands[1 - p].map((c) => ({ r: c.r, s: c.s }));
+      else if (mod.id === 'dom_peek' && gameId === 'domino' && seat === p) v.oppHand = s.hands[1 - p].map((x) => x.slice());
+      else if (mod.id === 'bulls_reveal' && gameId === 'bulls' && seat === p) v.oppSecret = s.secrets[1 - p];
+      else if (mod.id === 'ladder_reveal' && gameId === 'ladder' && seat === p) v.oppChain = s.chains[1 - p].slice();
+      else if (mod.id === 'rps_reveal' && gameId === 'rps' && seat === p) v.oppPick = s.picks[1 - p];
     }
     if (opts && opts.announce) v.modNotes = mods.map((m) => M.note(gameId, m));
     return v;
@@ -325,6 +493,12 @@
       }
     }
     if (b[0].every((x) => x !== null)) { s.over = true; s.winner = -1; }
+  }
+  function bjBust(s) {
+    if (s.over) return;
+    for (const p of [s.turn, 1 - s.turn]) {
+      if (G.bj21.total(s.hands[p], s.goal) > s.goal) { s.over = true; s.winner = 1 - p; return; }
+    }
   }
   function playAs(gameId, s, seat, move) {
     if (s.over) return 'Партия окончена';
@@ -427,6 +601,79 @@
         if (!s.over) s.turn = saved;
         return null;
       }
+      case 'gm_wall':
+        if (s.board[a.row - 1][a.col - 1] !== null) return 'Клетка занята';
+        s.board[a.row - 1][a.col - 1] = 2; return null;
+      case 'gm_set':
+        s.board[a.row - 1][a.col - 1] = a.value === 'x' ? null : Number(a.value);
+        G.gomoku.scan(s); return null;
+      case 'play_gm': return playAs('gomoku', s, a.seat, { r: a.row - 1, c: a.col - 1 });
+      case 'gm_swap':
+        s.board = s.board.map((row) => row.map((x) => (x === 0 ? 1 : x === 1 ? 0 : x)));
+        G.gomoku.scan(s); return null;
+      case 'dots_fill':
+        s.boxes[a.row - 1][a.col - 1] = a.seat; G.dots.settle(s); return null;
+      case 'dots_edge': return playAs('dots', s, a.seat, { t: a.type, r: a.row - 1, c: a.col - 1 });
+      case 'rps_pick': return G.rps.move(s, a.seat, { pick: a.pick });
+      case 'rps_point':
+        if (s.over) return 'Партия окончена';
+        s.score[a.seat] += a.n;
+        if (s.score[a.seat] >= s.to) { s.over = true; s.winner = a.seat; }
+        return null;
+      case 'rps_reverse': s._reverse = !s._reverse; return null;
+      case 'bulls_hint': {
+        if (s.phase !== 'play') return 'Числа ещё не загаданы';
+        const used = s.hints[a.seat].map((x) => x.pos);
+        const free = [0, 1, 2, 3].filter((i) => !used.includes(i));
+        if (!free.length) return 'Все цифры уже открыты';
+        const pos = free[Math.floor(Math.random() * free.length)];
+        s.hints[a.seat].push({ pos, digit: s.secrets[1 - a.seat][pos] });
+        return null;
+      }
+      case 'ladder_hint': {
+        if (s.over) return 'Партия окончена';
+        const w = G.ladder.hint(s, a.seat);
+        if (!w) return 'Путь к цели не найден: сначала верните игрока назад';
+        s.hints[a.seat] = w; return null;
+      }
+      case 'ladder_give': {
+        if (s.over) return 'Партия окончена';
+        const w = G.ladder.hint(s, a.seat);
+        if (!w) return 'Путь к цели не найден';
+        if (w === s.target) return 'Игрок в шаге от цели';
+        s.chains[a.seat].push(w); s.hints[a.seat] = null; return null;
+      }
+      case 'ladder_back': {
+        const ch = s.chains[a.seat];
+        for (let i = 0; i < a.n && ch.length > 1; i++) ch.pop();
+        s.hints[a.seat] = null; return null;
+      }
+      case 'ladder_new': {
+        const t = G.ladder.init();
+        s.start = t.start; s.target = t.target; s.best = t.best; s.chains = t.chains; s.hints = [null, null];
+        s.done0 = false; s.turn = 0; s.over = false; s.winner = null; return null;
+      }
+      case 'play_bulls': return playAs('bulls', s, a.seat, { guess: String(a.guess).padStart(4, '0') });
+      case 'dom_deal':
+        if (!s.stock.length) return 'Базар пуст';
+        for (let i = 0; i < a.n && s.stock.length; i++) s.hands[a.seat].push(s.stock.pop());
+        return null;
+      case 'dom_discard': {
+        const hd = s.hands[a.seat];
+        if (!hd.length) return 'У игрока нет костей';
+        for (let i = 0; i < a.n && hd.length; i++) hd.splice(Math.floor(Math.random() * hd.length), 1);
+        if (!hd.length && !s.over) { s.over = true; s.winner = a.seat; }
+        return null;
+      }
+      case 'dom_swaphands': { const x = s.hands[0]; s.hands[0] = s.hands[1]; s.hands[1] = x; return null; }
+      case 'bj_deal':
+        if (!s.deck.length) return 'Колода пуста';
+        for (let i = 0; i < a.n && s.deck.length; i++) s.hands[a.seat].push(s.deck.pop());
+        bjBust(s); return null;
+      case 'bj_discard':
+        if (s.hands[a.seat].length < 2) return 'У игрока одна карта';
+        s.hands[a.seat].pop(); return null;
+      case 'bj_goal': s.goal = a.n; bjBust(s); return null;
       default: return 'Неизвестное действие';
     }
   };
