@@ -310,3 +310,19 @@ button.dom.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px #fff; }
 .lw.edge { background: var(--p0); border-color: var(--p0); color: #fff; font-size: 1.3rem; }
 .lw-arrow { color: var(--muted); font-weight: 700; }
 .lw-input { width: 9ch; letter-spacing: .15em; }
+
+/* шахматы */
+.chs { grid-template-columns: repeat(8, 1fr); border: 6px solid var(--wood-2); border-radius: 10px; overflow: hidden; }
+.chs .cell { background: #ecdcb8; position: relative; }
+.chs .cell.dark { background: #b58863; }
+.chs .cell.trail { background: #cdd16a; } .chs .cell.dark.trail { background: #aaa23a; }
+.chs .cell.can { box-shadow: inset 0 0 0 3px var(--accent); cursor: pointer; }
+.chs .cell.sel { box-shadow: inset 0 0 0 4px #fff; background: #86b05a; }
+.chs .cell.dest::after { content: ""; width: 28%; height: 28%; border-radius: 50%; background: rgba(0,0,0,.3); }
+.chs .cell.cap { box-shadow: inset 0 0 0 4px rgba(190,40,40,.75); }
+.chs .cell.chk-check { background: radial-gradient(circle, #e04545 0, #e04545 45%, transparent 75%), #ecdcb8; }
+.cp { font-size: clamp(1.4rem, 7.5vw, 2.8rem); line-height: 1; }
+.cp.p0 { color: #fbf7ec; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 0 #000; }
+.cp.p1 { color: #1d1a18; text-shadow: 0 0 1px rgba(255,255,255,.5); }
+.promo { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 12px; flex-wrap: wrap; font-weight: 600; }
+.cp-btn { font-size: 2rem; line-height: 1; padding: 4px 12px; background: #b58863; }

@@ -17,7 +17,7 @@
   const RANK = { 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'В', 12: 'Д', 13: 'К', 14: 'Т' };
   const LETTERS = 'АБВГДЕЖЗИК'.split('');
   const RPS_NAME = { r: 'Камень', s: 'Ножницы', p: 'Бумага' };
-  const ui = { word: '', path: null, sel: null, key: '', guess: '', side: 'R' };
+  const ui = { word: '', promo: null, path: null, sel: null, key: '', guess: '', side: 'R' };
 
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -78,6 +78,10 @@
       const res = { miss: 'мимо', hit: 'ранил', sunk: 'потопил' }[v.last.res];
       return who + ': ' + LETTERS[v.last.c] + (v.last.r + 1) + ', ' + res;
     }
+    if (game.id === 'chess') {
+      if (v.over) return v.reason ? 'Причина: ' + v.reason : '';
+      return v.check ? 'Шах!' : '';
+    }
     if (game.id === 'dots') return 'Счёт: ' + L[0] + ' ' + v.scores[0] + ' : ' + v.scores[1] + ' ' + L[1];
     if (game.id === 'rps' && v.history.length) {
       const hh = v.history[v.history.length - 1];
@@ -119,6 +123,10 @@
       box.style.gridTemplateColumns = 'repeat(5, 18px)';
       const pat = '.....|..a..|.abb.|..ba.|.....'.split('|');
       pat.forEach((row) => [...row].forEach((c) => box.append(h('span', { style: `width:18px;height:18px;border-radius:0;background:var(--felt);display:grid;place-items:center` }, c === '.' ? '' : dot(c === 'a' ? '#15171c' : '#f2f2ee', 13)))));
+    } else if (id === 'chess') {
+      box.style.gridTemplateColumns = 'repeat(6, 15px)';
+      const pat = ['♜♞♝♛♚♟', '......', '.♟..♙.', '..♘...', '......', '♖.♗♕♔♙'];
+      pat.forEach((row, r) => [...row].forEach((c, cc) => box.append(h('span', { style: `width:15px;height:15px;border-radius:0;background:${(r + cc) % 2 ? '#b98a58' : '#e9d4ac'};display:grid;place-items:center;font-size:12px;line-height:1;color:${r < 3 && '♜♞♝♛♚♟'.includes(c) ? '#2a2420' : '#fff'};text-shadow:0 0 2px #000` }, c === '.' ? '' : c.replace(/[♙♖♘♗♕♔]/, (z) => '♟♜♞♝♛♚'['♙♖♘♗♕♔'.indexOf(z)]) + '\uFE0E'))));
     } else if (id === 'checkers') {
       box.style.gridTemplateColumns = 'repeat(6, 15px)';
       const pat = '.b.b.b|b.b.b.|......|......|.w.w.w|w.w.w.'.split('|');
@@ -530,6 +538,60 @@
     return out;
   }
 
+
+  /* ---------- шахматы ---------- */
+  const CH_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  const chOwner = (x) => (x === null ? null : x === x.toUpperCase() ? 0 : 1);
+  const chGlyph = (x) => CH_GLYPH[x.toUpperCase()] + '︎';
+  function drawChess(ctx) {
+    const { v, game } = ctx;
+    const who = ctx.local ? v.turn : ctx.seat;
+    const flip = !ctx.local && ctx.seat === 1;
+    const legal = ctx.canMove ? game.legal(v, who) : [];
+    const sel = ui.sel && v.board[ui.sel[0]][ui.sel[1]] !== null && chOwner(v.board[ui.sel[0]][ui.sel[1]]) === who ? ui.sel : null;
+    const from = sel ? legal.filter((m) => m.from[0] === sel[0] && m.from[1] === sel[1]) : [];
+    const dests = new Map(from.map((m) => [m.to[0] * 8 + m.to[1], m]));
+    const starts = new Set(legal.map((m) => m.from[0] * 8 + m.from[1]));
+    const lastSet = new Set((v.last || []).map(([r, c]) => r * 8 + c));
+    let kingAt = -1;
+    if (v.check) { const k = v.turn === 0 ? 'K' : 'k'; v.board.forEach((row, r) => row.forEach((x, c) => { if (x === k) kingAt = r * 8 + c; })); }
+    const promo = ui.promo && ctx.canMove ? ui.promo : null;
+    if (ui.promo && !promo) ui.promo = null;
+
+    function click(r, c) {
+      if (promo) { ui.promo = null; ctx.redraw(); return; }
+      const k = r * 8 + c;
+      if (sel && dests.has(k)) {
+        const mv = dests.get(k);
+        if (mv.promo) { ui.promo = { from: mv.from, to: mv.to }; ctx.redraw(); return; }
+        ui.sel = null; ctx.send({ from: mv.from, to: mv.to }); return;
+      }
+      ui.sel = chOwner(v.board[r][c]) === who && starts.has(k) ? [r, c] : null;
+      ctx.redraw();
+    }
+
+    const grid = h('div', { class: 'grid chs' });
+    for (let dr = 0; dr < 8; dr++) for (let dc = 0; dc < 8; dc++) {
+      const r = flip ? 7 - dr : dr, c = flip ? 7 - dc : dc;
+      const k = r * 8 + c, x = v.board[r][c];
+      let cls = 'cell' + ((r + c) % 2 === 1 ? ' dark' : '');
+      if (lastSet.has(k)) cls += ' trail';
+      if (sel && sel[0] === r && sel[1] === c) cls += ' sel';
+      else if (dests.has(k)) cls += x !== null ? ' cap' : ' dest';
+      else if (starts.has(k) && !sel) cls += ' can';
+      if (k === kingAt) cls += ' chk-check';
+      grid.append(h('button', { class: cls, disabled: !ctx.canMove, onclick: () => click(r, c), 'aria-label': 'Ряд ' + (8 - r) + ', колонка ' + 'abcdefgh'[c] },
+        x === null ? null : h('span', { class: 'cp p' + chOwner(x) }, chGlyph(x))));
+    }
+    const out = h('div', { class: 'board' }, grid);
+    if (promo) {
+      const bar = h('div', { class: 'promo' }, h('span', null, 'Превратить пешку в:'));
+      ['Q', 'R', 'B', 'N'].forEach((q) => bar.append(h('button', { class: 'btn cp-btn p' + who, onclick: () => { const mv = ui.promo; ui.promo = null; ui.sel = null; ctx.send({ from: mv.from, to: mv.to, promo: q }); } }, chGlyph(q))));
+      out.append(bar);
+    }
+    return out;
+  }
+
   /* ---------- домино ---------- */
   const PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   function half(n) {
@@ -609,7 +671,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);

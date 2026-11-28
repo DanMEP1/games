@@ -17,8 +17,8 @@
   const SEAT = { key: 'seat', label: 'Игрок', type: 'seat' };
   const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder'];
-  const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'gomoku', 'dots'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder'];
+  const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
     if (g === 'domino') return [['cards', 'Взять 2 кости из базара'], ['none', 'Без штрафа']];
@@ -89,6 +89,25 @@
       desc: 'У выбранного игрока исчезает одна случайная шашка.' },
     { id: 'chk_king', kind: 'action', title: 'Сделать случайную шашку дамкой', params: [SEAT], games: ['checkers'],
       desc: 'Одна простая шашка игрока становится дамкой.' },
+
+    /* ----- шахматы ----- */
+    { id: 'chess_set', kind: 'action', title: 'Поставить или убрать фигуру', games: ['chess'],
+      params: [num('row', 'Ряд (1-8, сверху вниз)', 1, 8), num('col', 'Колонка (1-8, слева направо)', 1, 8),
+        sel('value', 'Что поставить', [['Q', 'Белый ферзь'], ['R', 'Белая ладья'], ['B', 'Белый слон'], ['N', 'Белый конь'], ['P', 'Белая пешка'],
+          ['q', 'Чёрный ферзь'], ['r', 'Чёрная ладья'], ['b', 'Чёрный слон'], ['n', 'Чёрный конь'], ['p', 'Чёрная пешка'], ['x', 'Убрать']])],
+      desc: 'Королей ставить и убирать нельзя. Пешки не ставятся на крайние ряды. Итог партии пересчитывается.' },
+    { id: 'chess_kill', kind: 'action', title: 'Убрать случайную фигуру', params: [SEAT], games: ['chess'],
+      desc: 'У игрока исчезает одна случайная фигура, кроме короля и пешек.' },
+    { id: 'chess_queen', kind: 'action', title: 'Превратить случайную пешку в ферзя', params: [SEAT], games: ['chess'],
+      desc: 'Одна пешка игрока становится ферзём.' },
+    { id: 'chess_forbid', kind: 'persistent', title: 'Запретить ходить фигурой', games: ['chess'],
+      params: [SEAT, sel('piece', 'Фигура', [['P', 'Пешка'], ['N', 'Конь'], ['B', 'Слон'], ['R', 'Ладья'], ['Q', 'Ферзь'], ['K', 'Король']])],
+      desc: 'Игрок не может ходить этой фигурой. Если других ходов нет, он не сможет ходить совсем.' },
+    { id: 'chess_nocastle', kind: 'persistent', title: 'Запретить рокировку', params: [], games: ['chess'],
+      desc: 'Рокировка недоступна обоим игрокам.' },
+    { id: 'play_chess', kind: 'action', title: 'Сходить за игрока', games: ['chess'],
+      params: [SEAT, num('fr', 'Откуда: ряд (1-8)', 1, 8), num('fc', 'Откуда: колонка (1-8)', 1, 8), num('tr', 'Куда: ряд (1-8)', 1, 8), num('tc', 'Куда: колонка (1-8)', 1, 8)],
+      desc: 'Ход должен быть разрешён правилами. Пешка при превращении становится ферзём.' },
 
     /* ----- морской бой ----- */
     { id: 'bs_reveal', kind: 'persistent', title: 'Показать игроку вражеские корабли', games: ['bs'], params: [SEAT],
@@ -247,6 +266,14 @@
         if (other) return 'Углы под запретом: выберите другой ход';
       }
       if (mod.id === 'ladder_ban' && gameId === 'ladder' && mod.params.seat === p && m && typeof m.word === 'string' && G.ladder.wnorm(m.word).includes(mod.params.letter)) return 'Администратор запретил букву «' + mod.params.letter.toUpperCase() + '»';
+      if (mod.id === 'chess_nocastle' && gameId === 'chess' && m && Array.isArray(m.from) && Array.isArray(m.to)) {
+        const x = s.board[m.from[0]] && s.board[m.from[0]][m.from[1]];
+        if (x && x.toUpperCase() === 'K' && Math.abs(m.to[1] - m.from[1]) === 2) return 'Рокировка запрещена администратором';
+      }
+      if (mod.id === 'chess_forbid' && gameId === 'chess' && mod.params.seat === p && m && Array.isArray(m.from)) {
+        const x = s.board[m.from[0]] && s.board[m.from[0]][m.from[1]];
+        if (x && x.toUpperCase() === mod.params.piece) return 'Администратор запретил вам ходить этой фигурой';
+      }
       if (mod.id === 'dk_limit' && gameId === 'durak' && m && m.attack && s.table.length >= mod.params.n) return 'Лимит карт на столе: ' + mod.params.n;
       if (mod.id === 'gm_radius' && gameId === 'gomoku' && m && Number.isInteger(m.r) && Number.isInteger(m.c)) {
         let any = false, close = false;
@@ -268,7 +295,7 @@
     if (s.over) return;
     if (M.inSetup(gameId, s)) return;
     const g = G[gameId];
-    const canMove = (q) => !g.legal || g.legal(s.board, q).length > 0;
+    const canMove = (q) => !g.legal || g.legal(g.stateLegal ? s : s.board, q).length > 0;
     if (s._skip && s.turn !== p && s._skip[s.turn] && canMove(p)) { s._skip[s.turn] = false; s.turn = p; }
     const ex = s._extra;
     if (ex && ex[p] && s.turn !== p && canMove(p)) { ex[p]--; s.turn = p; }
@@ -307,6 +334,16 @@
     if (gameId === 'ttt') { const e = []; s.board.forEach((x, i) => { if (x === null) e.push({ i }); }); return e.length ? pick(e) : null; }
     if (gameId === 'c4') { const e = []; for (let c = 0; c < 7; c++) if (s.board[0][c] === null) e.push({ c }); return e.length ? pick(e) : null; }
     if (gameId === 'reversi') { const l = g.legal(s.board, p); if (!l.length) return null; const [r, c] = pick(l); return { r, c }; }
+    if (gameId === 'chess') {
+      const l = g.legal(s, p);
+      if (!l.length) return null;
+      const val = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
+      const score = (x) => { const t = s.board[x.to[0]][x.to[1]]; return (t ? val[t.toUpperCase()] : 0) + (x.promo === 'Q' ? 8 : 0); };
+      const top = Math.max(...l.map(score));
+      const best = l.filter((x) => score(x) === top && (!x.promo || x.promo === 'Q'));
+      const mv = pick(best.length ? best : l);
+      return { from: mv.from, to: mv.to, promo: mv.promo };
+    }
     if (gameId === 'checkers') { const l = g.legal(s.board, p); return l.length ? { path: pick(l).path } : null; }
     if (gameId === 'bs') {
       if (s.phase !== 'play') return null;
@@ -394,6 +431,7 @@
     if (gameId === 'ttt') { v.board = Array(9).fill(null); v.line = null; }
     else if (gameId === 'c4') { v.board = nulls(6, 7); v.line = null; v.last = null; }
     else if (gameId === 'reversi' || gameId === 'checkers') { v.board = nulls(8, 8); v.last = null; }
+    else if (gameId === 'chess') { v.board = nulls(8, 8); v.last = null; v.check = false; v.ep = null; }
     else if (gameId === 'bs') { v.mine = zeros(10); v.incoming = zeros(10); v.myShots = zeros(10); v.last = null; v.oppFleet = null; }
     else if (gameId === 'gomoku') { v.board = nulls(15, 15); v.line = null; v.last = null; }
     else if (gameId === 'dots') { v.h = nulls(6, 5); v.v = nulls(5, 6); v.boxes = nulls(5, 5); v.last = null; }
@@ -536,6 +574,29 @@
         s.board[a.row - 1][a.col - 1] = a.value === 'x' ? null : Number(a.value);
         s.last = null; revRecheck(s); return null;
       case 'play_rev': return playAs('reversi', s, a.seat, { r: a.row - 1, c: a.col - 1 });
+      case 'chess_set': {
+        const r = a.row - 1, c = a.col - 1, old = s.board[r][c];
+        if (old && old.toUpperCase() === 'K') return 'Короля убрать или заменить нельзя';
+        if (a.value !== 'x' && a.value.toUpperCase() === 'P' && (r === 0 || r === 7)) return 'Пешка не может стоять на крайнем ряду';
+        s.board[r][c] = a.value === 'x' ? null : a.value;
+        s.ep = null; s.last = null; s.half = 0; s.reps = {};
+        G.chess.settle(s); return null;
+      }
+      case 'chess_kill': case 'chess_queen': {
+        const mine = [];
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          const x = s.board[r][c];
+          if (!x || (x === x.toUpperCase() ? 0 : 1) !== a.seat) continue;
+          const t = x.toUpperCase();
+          if (id === 'chess_kill' ? (t !== 'K' && t !== 'P') : t === 'P') mine.push([r, c]);
+        }
+        if (!mine.length) return id === 'chess_kill' ? 'У игрока нет фигур, кроме короля и пешек' : 'У игрока нет пешек';
+        const [r, c] = mine[Math.floor(Math.random() * mine.length)];
+        s.board[r][c] = id === 'chess_kill' ? null : (a.seat === 0 ? 'Q' : 'q');
+        s.ep = null; s.last = null; s.half = 0; s.reps = {};
+        G.chess.settle(s); return null;
+      }
+      case 'play_chess': return playAs('chess', s, a.seat, { from: [a.fr - 1, a.fc - 1], to: [a.tr - 1, a.tc - 1], promo: 'Q' });
       case 'chk_set': {
         const r = a.row - 1, c = a.col - 1;
         if ((r + c) % 2 !== 1) return 'Шашки стоят только на тёмных клетках';

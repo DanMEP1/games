@@ -10,7 +10,7 @@
   const CFG = window.CONFIG || {};
   const PREFIX = CFG.PEER_PREFIX || 'igrovoy-stol-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'gomoku', 'dots'];
+  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'gomoku', 'dots'];
   const HOST = 0, GUEST = 1;
   const $ = (id) => document.getElementById(id);
 

@@ -13,7 +13,7 @@
  *                                  { urls: 'turn:turn.example.com', username: 'u', credential: 'p' }] } }
  */
 window.CONFIG = {
-  ADMIN_HASH: ' 5ea6ee506081fb3e762d2115b36939590a8e440ea4857c004a91125a7b2bc673',
+  ADMIN_HASH: '81c2ce69692c4368093fcf2230537d499117b7eaebf59d3f0ed5b0194fd637ea',
   PEER_PREFIX: 'igrovoy-stol-',
   PEER_OPTIONS: {},
 };

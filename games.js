@@ -834,7 +834,8 @@ const handIdx = (hand, ref) => {
       const pr = PAIRS[rnd(PAIRS.length)];
       const flip = Math.random() < 0.5;
       const a = flip ? pr[1] : pr[0], b = flip ? pr[0] : pr[1];
-      return { start: a, target: b, best: pr[2], chains: [[a], [a]], done0: false, hints: [null, null], turn: 0, over: false, winner: null };
+      const pth = wpath(a, b);
+      return { start: a, target: b, best: pth ? pth.length - 1 : pr[2], chains: [[a], [a]], done0: false, hints: [null, null], turn: 0, over: false, winner: null };
     },
     move(s, p, m) {
       if (s.over) return 'Партия окончена';
@@ -866,7 +867,190 @@ const handIdx = (hand, ref) => {
     },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder'];
+  /* ---------- шахматы ---------- */
+  /* Доска: board[ряд][колонка], ряд 0 сверху. Белые заглавными (PNBRQK), чёрные строчными. Белые ходят вверх. */
+  const chColor = (x) => (x === null ? null : x === x.toUpperCase() ? 0 : 1);
+  const CH_START = ['rnbqkbnr', 'pppppppp', '', '', '', '', 'PPPPPPPP', 'RNBQKBNR'];
+  const CH_N = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  const CH_K = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  const CH_D = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  const CH_O = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  /* Бьёт ли сторона by клетку (r, c) */
+  function chAttacked(b, r, c, by) {
+    const at = (y, x) => (inB(y, x) ? b[y][x] : null);
+    const mine = (x, set) => x !== null && chColor(x) === by && set.includes(x.toUpperCase());
+    const pr = by === 0 ? r + 1 : r - 1;
+    for (const dc of [-1, 1]) if (mine(at(pr, c + dc), ['P'])) return true;
+    for (const [dr, dc] of CH_N) if (mine(at(r + dr, c + dc), ['N'])) return true;
+    for (const [dr, dc] of CH_K) if (mine(at(r + dr, c + dc), ['K'])) return true;
+    for (const [dirs, set] of [[CH_D, ['B', 'Q']], [CH_O, ['R', 'Q']]]) {
+      for (const [dr, dc] of dirs) {
+        let y = r + dr, x = c + dc;
+        while (inB(y, x)) {
+          const q = b[y][x];
+          if (q !== null) { if (mine(q, set)) return true; break; }
+          y += dr; x += dc;
+        }
+      }
+    }
+    return false;
+  }
+  function chKingPos(b, p) {
+    const k = p === 0 ? 'K' : 'k';
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (b[r][c] === k) return [r, c];
+    return null;
+  }
+  const chInCheck = (b, p) => { const k = chKingPos(b, p); return !!k && chAttacked(b, k[0], k[1], 1 - p); };
+  /* Применяет ход к копии доски (без правил), для проверки шаха. */
+  function chApply(s, mv) {
+    const b = s.board.map((row) => row.slice());
+    const [fr, fc] = mv.from, [tr, tc] = mv.to;
+    const x = b[fr][fc];
+    b[fr][fc] = null;
+    if (mv.ep) b[fr][tc] = null;
+    b[tr][tc] = mv.promo ? (chColor(x) === 0 ? mv.promo : mv.promo.toLowerCase()) : x;
+    if (mv.castle) {
+      const rr = fr;
+      if (tc === 6) { b[rr][5] = b[rr][7]; b[rr][7] = null; } else { b[rr][3] = b[rr][0]; b[rr][0] = null; }
+    }
+    return b;
+  }
+  /* Все разрешённые ходы стороны p: {from, to, promo?, ep?, castle?} */
+  function chLegal(s, p) {
+    const b = s.board, out = [];
+    const push = (fr, fc, tr, tc, extra) => {
+      const mv = Object.assign({ from: [fr, fc], to: [tr, tc] }, extra || {});
+      const nb = chApply(s, mv);
+      const t = b[tr][tc];
+      if (t !== null && t.toUpperCase() === 'K') { out.push(mv); return; }
+      if (!chInCheck(nb, p)) out.push(mv);
+    };
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const x = b[r][c];
+      if (x === null || chColor(x) !== p) continue;
+      const t = x.toUpperCase();
+      if (t === 'P') {
+        const dr = p === 0 ? -1 : 1, start = p === 0 ? 6 : 1, last = p === 0 ? 0 : 7;
+        const add = (tr, tc, ep) => {
+          if (tr === last) for (const q of ['Q', 'R', 'B', 'N']) push(r, c, tr, tc, { promo: q });
+          else push(r, c, tr, tc, ep ? { ep: true } : null);
+        };
+        if (inB(r + dr, c) && b[r + dr][c] === null) {
+          add(r + dr, c);
+          if (r === start && b[r + 2 * dr][c] === null) push(r, c, r + 2 * dr, c);
+        }
+        for (const dc of [-1, 1]) {
+          const tr = r + dr, tc = c + dc;
+          if (!inB(tr, tc)) continue;
+          if (b[tr][tc] !== null && chColor(b[tr][tc]) !== p) add(tr, tc);
+          else if (b[tr][tc] === null && s.ep && s.ep[0] === tr && s.ep[1] === tc) add(tr, tc, true);
+        }
+      } else if (t === 'N' || t === 'K') {
+        for (const [dr, dc] of (t === 'N' ? CH_N : CH_K)) {
+          const tr = r + dr, tc = c + dc;
+          if (inB(tr, tc) && (b[tr][tc] === null || chColor(b[tr][tc]) !== p)) push(r, c, tr, tc);
+        }
+        if (t === 'K') {
+          const row = p === 0 ? 7 : 0, cs = s.castle || {};
+          if (r === row && c === 4 && !chAttacked(b, row, 4, 1 - p)) {
+            const rook = p === 0 ? 'R' : 'r';
+            if (cs[p === 0 ? 'K' : 'k'] && b[row][7] === rook && b[row][5] === null && b[row][6] === null
+              && !chAttacked(b, row, 5, 1 - p) && !chAttacked(b, row, 6, 1 - p)) push(r, c, row, 6, { castle: true });
+            if (cs[p === 0 ? 'Q' : 'q'] && b[row][0] === rook && b[row][1] === null && b[row][2] === null && b[row][3] === null
+              && !chAttacked(b, row, 3, 1 - p) && !chAttacked(b, row, 2, 1 - p)) push(r, c, row, 2, { castle: true });
+          }
+        }
+      } else {
+        const dirs = t === 'B' ? CH_D : t === 'R' ? CH_O : CH_D.concat(CH_O);
+        for (const [dr, dc] of dirs) {
+          let tr = r + dr, tc = c + dc;
+          while (inB(tr, tc)) {
+            if (b[tr][tc] === null) push(r, c, tr, tc);
+            else { if (chColor(b[tr][tc]) !== p) push(r, c, tr, tc); break; }
+            tr += dr; tc += dc;
+          }
+        }
+      }
+    }
+    return out;
+  }
+  const chKey = (s) => s.board.map((row) => row.map((x) => x || '.').join('')).join('/') + ' ' + s.turn + ' ' + JSON.stringify(s.castle) + ' ' + JSON.stringify(s.ep);
+  function chInsufficient(b) {
+    const minors = [];
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const x = b[r][c];
+      if (x === null) continue;
+      const t = x.toUpperCase();
+      if (t === 'K') continue;
+      if (t === 'N' || t === 'B') minors.push(t); else return false;
+    }
+    return minors.length <= 1;
+  }
+  /* Выставляет итог партии по текущей позиции и очереди хода. Нужен после правок админа. */
+  function chSettle(s) {
+    s.over = false; s.winner = null; s.reason = null;
+    const wk = chKingPos(s.board, 0), bk = chKingPos(s.board, 1);
+    if (!wk || !bk) { s.over = true; s.winner = wk ? 0 : bk ? 1 : -1; s.reason = 'король потерян'; return; }
+    s.check = chInCheck(s.board, s.turn);
+    if (!chLegal(s, s.turn).length) {
+      s.over = true;
+      if (s.check) { s.winner = 1 - s.turn; s.reason = 'мат'; } else { s.winner = -1; s.reason = 'пат'; }
+    } else if (chInsufficient(s.board)) { s.over = true; s.winner = -1; s.reason = 'недостаточно материала'; }
+    else if (s.half >= 100) { s.over = true; s.winner = -1; s.reason = 'правило 50 ходов'; }
+    else if ((s.reps[chKey(s)] || 0) >= 3) { s.over = true; s.winner = -1; s.reason = 'троекратное повторение'; }
+  }
+  G.chess = {
+    id: 'chess',
+    title: 'Шахматы',
+    blurb: 'Классические шахматы с рокировкой и превращением.',
+    rules: 'Обычные шахматы. Белые ходят первыми. Выберите фигуру, затем клетку, куда она пойдёт. Работают рокировка, взятие на проходе и превращение пешки (при этом выбирается фигура). Партия заканчивается матом, патом или ничьёй: недостаточно материала, правило 50 ходов, троекратное повторение. Сдаваться можно, просто выйдя из игры.',
+    seatLabels: ['Белые', 'Чёрные'],
+    seatColors: ['#f4efe3', '#2a2420'],
+    stateLegal: true,
+    legal: chLegal,
+    settle: chSettle,
+    kingPos: chKingPos,
+    init() {
+      const board = CH_START.map((row) => Array.from({ length: 8 }, (_, i) => row[i] || null));
+      const s = { board, turn: 0, over: false, winner: null, reason: null, last: null, castle: { K: true, Q: true, k: true, q: true }, ep: null, half: 0, check: false, reps: {} };
+      s.reps[chKey(s)] = 1;
+      return s;
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !Array.isArray(m.from) || !Array.isArray(m.to)) return 'Неверный ход';
+      const promo = m.promo ? String(m.promo).toUpperCase() : null;
+      const cand = chLegal(s, p).filter((x) => x.from[0] === m.from[0] && x.from[1] === m.from[1] && x.to[0] === m.to[0] && x.to[1] === m.to[1]);
+      if (!cand.length) return 'Так ходить нельзя';
+      const mv = cand[0].promo ? cand.find((x) => x.promo === (promo || 'Q')) : cand[0];
+      if (!mv) return 'Выберите фигуру для превращения';
+      const [fr, fc] = mv.from, [tr, tc] = mv.to;
+      const x = s.board[fr][fc], taken = mv.ep ? s.board[fr][tc] : s.board[tr][tc];
+      s.board = chApply(s, mv);
+      const t = x.toUpperCase();
+      /* права на рокировку */
+      const cs = s.castle;
+      if (t === 'K') { if (p === 0) { cs.K = false; cs.Q = false; } else { cs.k = false; cs.q = false; } }
+      const corner = (r, c) => { if (r === 7 && c === 0) cs.Q = false; if (r === 7 && c === 7) cs.K = false; if (r === 0 && c === 0) cs.q = false; if (r === 0 && c === 7) cs.k = false; };
+      corner(fr, fc); corner(tr, tc);
+      s.ep = t === 'P' && Math.abs(tr - fr) === 2 ? [(tr + fr) / 2, fc] : null;
+      s.half = t === 'P' || taken !== null ? 0 : s.half + 1;
+      s.last = [mv.from, mv.to];
+      s.turn = 1 - p;
+      if (taken !== null && taken.toUpperCase() === 'K') { s.over = true; s.winner = p; s.reason = 'король взят'; return null; }
+      const k = chKey(s);
+      s.reps[k] = (s.reps[k] || 0) + 1;
+      chSettle(s);
+      return null;
+    },
+    view(s) {
+      return { board: s.board, turn: s.turn, over: s.over, winner: s.winner, reason: s.reason, last: s.last, castle: s.castle, ep: s.ep, half: s.half, check: s.check };
+    },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);
