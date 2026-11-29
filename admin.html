@@ -30,6 +30,23 @@
       <button class="btn primary" type="submit" id="aGo">Подключиться</button>
       <div class="err" id="aErr" role="alert" hidden></div>
     </form>
+    <section class="hero" style="margin-top:36px">
+      <h2 style="font:600 1.4rem var(--font-display);margin:0 0 6px">Все открытые партии</h2>
+      <p>Введите пароль, и здесь появится список столов, которые открыты прямо сейчас. Стол попадает в список через несколько секунд после создания. Столы, созданные до обновления сайта, в списке не видны.</p>
+    </section>
+    <form class="join" id="listForm" autocomplete="off">
+      <label for="lPass">Пароль</label>
+      <input id="lPass" type="password" autocomplete="current-password" style="width:16ch;letter-spacing:.05em;text-transform:none;font:500 1rem var(--font-body)">
+      <button class="btn primary" type="submit" id="lGo">Показать партии</button>
+      <div class="err" id="lErr" role="alert" hidden></div>
+    </form>
+    <div class="tbl-wrap" id="tblWrap" hidden>
+      <table class="tbl">
+        <thead><tr><th>Игра</th><th>Код</th><th>Игроки</th><th>Состояние</th><th>Моды</th><th>Открыт</th><th></th></tr></thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+      <p class="sub" id="tblEmpty">Пока ни одного стола. Откройте стол на главной странице, он появится здесь.</p>
+    </div>
   </main>
 
   <main id="panel" hidden>

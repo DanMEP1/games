@@ -81,6 +81,62 @@
 
   const act = (msg) => { if (conn && conn.open) conn.send(Object.assign({ t: 'admin-act' }, msg)); else toast('Нет соединения'); };
 
+
+  /* ---------- список открытых партий ---------- */
+  const REG_ID = PREFIX + 'reg-' + String(CFG.ADMIN_HASH || '').slice(0, 12);
+  const tables = new Map();
+  let regPeer = null, savedPass = '';
+
+  function ago(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + ' с';
+    const m = Math.floor(s / 60);
+    return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин';
+  }
+  function renderTables() {
+    const now = Date.now();
+    tables.forEach((t, k) => { if (now - t.seen > 20000) tables.delete(k); });
+    const rows = Array.from(tables.values()).sort((x, y) => y.since - x.since);
+    $('tblEmpty').hidden = rows.length > 0;
+    $('tblBody').replaceChildren(...rows.map((t) => {
+      const go = h('button', { class: 'btn small primary', type: 'button' }, 'Открыть');
+      go.addEventListener('click', () => { $('aCode').value = t.code; connect(t.code, savedPass); });
+      return h('tr', null,
+        h('td', null, t.title), h('td', { class: 'mono' }, t.code),
+        h('td', null, t.guest ? '2 из 2' : '1 из 2 (ждёт соперника)'),
+        h('td', null, t.over ? 'партия окончена' : 'идёт'),
+        h('td', null, String(t.mods)), h('td', null, ago(now - t.since)), h('td', null, go));
+    }));
+  }
+  function startRegistry(pass) {
+    if (regPeer) return;
+    savedPass = pass;
+    const p = regPeer = new Peer(REG_ID, CFG.PEER_OPTIONS || {});
+    p.on('connection', (c) => {
+      c.on('data', (d) => {
+        if (!d || d.t !== 'reg' || !/^[A-Z2-9]{5}$/.test(String(d.code)) || !G[d.gameId]) return;
+        tables.set(d.code, { code: d.code, title: G[d.gameId].title, guest: !!d.guest, over: !!d.over, mods: Math.max(0, Math.min(99, Number(d.mods) || 0)), since: Number(d.since) || Date.now(), seen: Date.now() });
+        renderTables();
+      });
+    });
+    p.on('error', (err) => {
+      if (err.type === 'unavailable-id') { listError('Список уже открыт в другой вкладке или окне. Закройте её и обновите эту страницу.'); try { p.destroy(); } catch (e) { /* ignore */ } regPeer = null; $('tblWrap').hidden = true; }
+    });
+    $('tblWrap').hidden = false;
+    setInterval(renderTables, 2000);
+  }
+  function listError(msg) { const e = $('lErr'); e.hidden = !msg; e.textContent = msg || ''; }
+  $('listForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = $('lPass').value;
+    if (!pass) { listError('Введите пароль'); return; }
+    if (!window.Peer) { listError('Не загрузилась сетевая библиотека. Обновите страницу.'); return; }
+    if (!(window.crypto && crypto.subtle)) { listError('Нужен защищённый адрес (https) или localhost.'); return; }
+    if (!CFG.ADMIN_HASH || (await M.sha256(pass)) !== CFG.ADMIN_HASH) { listError('Неверный пароль'); return; }
+    listError('');
+    startRegistry(pass);
+  });
+
   /* ---------- панель ---------- */
   function fieldFor(p, game) {
     const id = 'f' + Math.random().toString(36).slice(2, 8);

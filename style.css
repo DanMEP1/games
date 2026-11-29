@@ -345,3 +345,10 @@ button.dom.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px #fff; }
 .table .bus-step.done { color: #fff; background: rgba(255,255,255,.15); }
 .table .bus-h, .table .hint-text, .table .bc-h { color: #f4efe3; }
 .table .bus-last.ok { color: #a6e8b9; } .table .bus-last.bad { color: #ffb4aa; }
+
+/* список партий в админке */
+.tbl-wrap { margin-top: 14px; overflow-x: auto; max-width: 100%; }
+.tbl { border-collapse: collapse; width: 100%; min-width: 560px; font-size: .92rem; }
+.tbl th, .tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl th { color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; }
+.tbl .mono { font-family: var(--font-display); letter-spacing: .12em; font-weight: 600; }

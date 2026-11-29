@@ -78,7 +78,7 @@
       teacher: null, tTimeout: 0, patrol: 0, deadline: 0, moves: 0, lastMoves: -1,
     };
     R.reset();
-    peer.on('open', () => { if (S !== s) return; s.ready = true; showRoom(); refresh(); });
+    peer.on('open', () => { if (S !== s) return; s.ready = true; showRoom(); refresh(); startReporter(s); });
     peer.on('error', (err) => {
       if (S !== s) return;
       if (err.type === 'unavailable-id' && tries < 5) { try { peer.destroy(); } catch (e) { /* ignore */ } startHost(id, tries + 1); return; }
@@ -90,6 +90,41 @@
       conn.on('data', (d) => { if (S === s) hostData(conn, d); });
       conn.on('close', () => { if (S === s) hostClosed(conn); });
     });
+  }
+
+
+  /* ---------- сообщаем админке, что стол открыт ---------- */
+  /* Админка, если она открыта, слушает особый адрес. Хозяин раз в несколько секунд отправляет туда краткую сводку. */
+  const REG_ID = PREFIX + 'reg-' + String((window.CONFIG || {}).ADMIN_HASH || '').slice(0, 12);
+  function startReporter(s) {
+    if (!(window.CONFIG || {}).ADMIN_HASH) return;
+    const t0 = Date.now();
+    let rp = null, rc = null, opening = false;
+    const stop = () => { clearInterval(timer); try { if (rp) rp.destroy(); } catch (e) { /* ignore */ } rp = rc = null; };
+    const send = () => {
+      if (S !== s || !s.peer || s.peer.destroyed) { stop(); return; }
+      if (!s.ready) return;
+      if (rc && rc.open) {
+        rc.send({ t: 'reg', code: s.code, gameId: s.gameId, guest: !!(s.guest && s.guest.open), over: !!s.state.over, mods: s.mods.length, since: t0 });
+        return;
+      }
+      if (opening) return;
+      opening = true;
+      try {
+        if (!rp || rp.destroyed) {
+          rp = new Peer(undefined, peerOpts());
+          rp.on('error', () => { opening = false; rc = null; });
+        }
+        const go = () => {
+          const c = rc = rp.connect(REG_ID, { reliable: true });
+          c.on('open', () => { opening = false; send(); });
+          c.on('close', () => { opening = false; if (rc === c) rc = null; });
+        };
+        if (rp.open) go(); else rp.on('open', go);
+      } catch (e) { opening = false; }
+    };
+    const timer = setInterval(send, 5000);
+    setTimeout(send, 1500);
   }
 
   const snapshot = () => JSON.stringify(S.state);
