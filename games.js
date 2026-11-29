@@ -1050,7 +1050,66 @@ const handIdx = (hand, ref) => {
     },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess'];
+  /* ---------- Угадай карту (по мотивам «Поезжай на автобусе») ---------- */
+  const busRed = (c) => c.s === 'H' || c.s === 'D';
+  const busDeck = () => { const d = []; for (const su of ['S', 'H', 'D', 'C']) for (let r = 2; r <= 14; r++) d.push({ r, s: su }); return shuffle(d); };
+  /* Верен ли ответ a на этапе stage для карты c; run: уже открытые карты текущей попытки. */
+  function busOk(stage, run, c, a) {
+    if (stage === 0) return (a === 'red') === busRed(c) && (a === 'red' || a === 'black');
+    if (stage === 1) return (a === 'high' && c.r > run[0].r) || (a === 'low' && c.r < run[0].r);
+    if (stage === 2) {
+      const lo = Math.min(run[0].r, run[1].r), hi = Math.max(run[0].r, run[1].r);
+      return (a === 'in' && c.r > lo && c.r < hi) || (a === 'out' && (c.r < lo || c.r > hi));
+    }
+    return a === c.s;
+  }
+  G.bus = {
+    id: 'bus',
+    title: 'Угадай карту',
+    blurb: 'Четыре вопроса про карту: цвет, больше-меньше, между-сбоку, масть.',
+    rules: 'У каждого игрока своя серия карт из общей колоды. На каждом этапе нужно угадать следующую карту. Этап 1: красная или чёрная. Этап 2: больше или меньше предыдущей карты. Этап 3: по центру (между двух открытых карт) или сбоку. Этап 4: масть. Туз старший, равная карта считается неверным ответом. Ошиблись: серия сбрасывается, и вы начинаете с первого этапа. Побеждает тот, кто первым пройдёт все четыре этапа. Если первый игрок прошёл первым, второй получает последний ход, и если прошёл тоже, это ничья. Ходите по очереди, один ответ за ход.',
+    seatLabels: null,
+    busOk, newDeck: busDeck,
+    init() {
+      return { deck: busDeck(), runs: [[], []], fails: [0, 0], last: [null, null], hints: [null, null], done0: false, turn: 0, over: false, winner: null };
+    },
+    take(s) { if (!s.deck.length) s.deck = busDeck(); return s.deck.pop(); },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || typeof m.a !== 'string') return 'Неверный ход';
+      const run = s.runs[p], stage = run.length;
+      const allowed = [['red', 'black'], ['high', 'low'], ['in', 'out'], ['S', 'H', 'D', 'C']][stage];
+      if (!allowed.includes(m.a)) return 'Такого ответа на этом этапе нет';
+      const c = G.bus.take(s);
+      s.hints[p] = null;
+      const ok = busOk(stage, run, c, m.a);
+      let finished = false;
+      if (ok) {
+        if (stage === 3) { s.last[p] = { ok: true, cards: run.concat([c]) }; s.runs[p] = []; finished = true; }
+        else run.push(c);
+        if (!finished) s.last[p] = { ok: true, cards: run.slice() };
+      } else {
+        s.last[p] = { ok: false, cards: run.concat([c]) };
+        s.runs[p] = [];
+        s.fails[p]++;
+      }
+      if (p === 0) { if (finished) s.done0 = true; s.turn = 1; return null; }
+      if (finished) { s.over = true; s.winner = s.done0 ? (s.fails[0] < s.fails[1] ? 0 : s.fails[0] > s.fails[1] ? 1 : -1) : 1; }
+      else if (s.done0) { s.over = true; s.winner = 0; }
+      else s.turn = 0;
+      return null;
+    },
+    view(s, p) {
+      return {
+        turn: s.turn, over: s.over, winner: s.winner, run: s.runs[p].slice(), oppRun: s.runs[1 - p].slice(),
+        fails: s.fails[p], oppFails: s.fails[1 - p], last: s.last[p], oppLast: s.last[1 - p], hint: s.hints[p],
+        oppDone: s.done0 && p === 1, next: null, deckCount: s.deck.length,
+      };
+    },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);

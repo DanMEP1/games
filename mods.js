@@ -17,7 +17,7 @@
   const SEAT = { key: 'seat', label: 'Игрок', type: 'seat' };
   const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder'];
   const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
@@ -187,6 +187,18 @@
       params: [SEAT, num('n', 'На сколько слов', 1, 5)], desc: 'Из конца цепочки игрока убираются слова, но начальное остаётся.' },
     { id: 'ladder_new', kind: 'action', title: 'Новая пара слов', games: ['ladder'], params: [],
       desc: 'Выбирается другая пара слов, цепочки обоих игроков начинаются заново.' },
+
+    /* ----- угадай карту ----- */
+    { id: 'bus_peek', kind: 'persistent', title: 'Показать игроку следующую карту', games: ['bus'], params: [SEAT],
+      desc: 'Игрок видит карту, которую ему предстоит угадать. Колода общая, поэтому карта достанется тому, кто ходит.' },
+    { id: 'bus_hint', kind: 'action', title: 'Подсказка: цвет следующей карты', games: ['bus'], params: [SEAT],
+      desc: 'Игроку сообщается, красная или чёрная следующая карта. Подсказка исчезнет после его ответа.' },
+    { id: 'bus_advance', kind: 'action', title: 'Засчитать этап', games: ['bus'], params: [SEAT],
+      desc: 'Игроку открывается следующая карта, и этап засчитывается без вопроса. Работает на этапах 1-3.' },
+    { id: 'bus_reset', kind: 'action', title: 'Сбросить серию игрока', games: ['bus'], params: [SEAT],
+      desc: 'Игрок возвращается на первый этап, ошибка ему не засчитывается.' },
+    { id: 'bus_shuffle', kind: 'action', title: 'Перемешать колоду', games: ['bus'], params: [],
+      desc: 'Берётся свежая колода из 52 карт.' },
 
     /* ----- домино ----- */
     { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
@@ -375,6 +387,13 @@
       const safe = edges.filter((e) => !adj(e).some(([r, c]) => sides(r, c) === 2));
       return pick(safe.length ? safe : edges);
     }
+    if (gameId === 'bus') {
+      const run = s.runs[p], st = run.length;
+      if (st === 0) return { a: Math.random() < 0.5 ? 'red' : 'black' };
+      if (st === 1) return { a: run[0].r < 8 ? 'high' : 'low' };
+      if (st === 2) return { a: Math.abs(run[0].r - run[1].r) >= 6 ? 'in' : 'out' };
+      return { a: ['S', 'H', 'D', 'C'][Math.floor(Math.random() * 4)] };
+    }
     if (gameId === 'ladder') {
       const w = g.hint(s, p);
       if (w) return { word: w };
@@ -437,6 +456,7 @@
     else if (gameId === 'dots') { v.h = nulls(6, 5); v.v = nulls(5, 6); v.boxes = nulls(5, 5); v.last = null; }
     else if (gameId === 'rps') { v.history = []; v.mine = null; v.oppPicked = false; v.score = [0, 0]; }
     else if (gameId === 'bulls') { v.mySecret = null; v.myGuesses = []; v.oppGuesses = []; v.hints = []; }
+    else if (gameId === 'bus') { v.run = []; v.oppRun = []; v.last = null; v.oppLast = null; v.hint = null; }
     else if (gameId === 'ladder') { v.myChain = []; v.oppLen = 0; v.oppChain = null; v.start = '???'; v.target = '???'; v.hint = null; }
     else if (gameId === 'domino') { v.hand = v.hand.map(() => [-1, -1]); v.chain = []; v.oppHand = null; }
     else if (gameId === 'bj21') { v.hand = v.hand.map(() => ({ r: 0, s: '?' })); v.total = null; v.oppHand = null; }
@@ -489,6 +509,7 @@
       else if (mod.id === 'bj_peek' && gameId === 'bj21' && seat === p) v.oppHand = s.hands[1 - p].map((c) => ({ r: c.r, s: c.s }));
       else if (mod.id === 'dom_peek' && gameId === 'domino' && seat === p) v.oppHand = s.hands[1 - p].map((x) => x.slice());
       else if (mod.id === 'bulls_reveal' && gameId === 'bulls' && seat === p) v.oppSecret = s.secrets[1 - p];
+      else if (mod.id === 'bus_peek' && gameId === 'bus' && seat === p) v.next = s.deck.length ? { r: s.deck[s.deck.length - 1].r, s: s.deck[s.deck.length - 1].s } : null;
       else if (mod.id === 'ladder_reveal' && gameId === 'ladder' && seat === p) v.oppChain = s.chains[1 - p].slice();
       else if (mod.id === 'rps_reveal' && gameId === 'rps' && seat === p) v.oppPick = s.picks[1 - p];
     }
@@ -691,6 +712,19 @@
         s.hints[a.seat].push({ pos, digit: s.secrets[1 - a.seat][pos] });
         return null;
       }
+      case 'bus_hint': {
+        if (s.over) return 'Партия окончена';
+        const c = s.deck[s.deck.length - 1];
+        if (!c) return 'Колода пуста';
+        s.hints[a.seat] = (c.s === 'H' || c.s === 'D') ? 'красная' : 'чёрная'; return null;
+      }
+      case 'bus_advance': {
+        if (s.over) return 'Партия окончена';
+        if (s.runs[a.seat].length >= 3) return 'Последний этап засчитать нельзя';
+        s.runs[a.seat].push(G.bus.take(s)); s.hints[a.seat] = null; return null;
+      }
+      case 'bus_reset': s.runs[a.seat] = []; s.hints[a.seat] = null; return null;
+      case 'bus_shuffle': s.deck = G.bus.newDeck(); return null;
       case 'ladder_hint': {
         if (s.over) return 'Партия окончена';
         const w = G.ladder.hint(s, a.seat);

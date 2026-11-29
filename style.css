@@ -326,3 +326,22 @@ button.dom.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px #fff; }
 .cp.p1 { color: #1d1a18; text-shadow: 0 0 1px rgba(255,255,255,.5); }
 .promo { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 12px; flex-wrap: wrap; font-weight: 600; }
 .cp-btn { font-size: 2rem; line-height: 1; padding: 4px 12px; background: #b58863; }
+
+/* угадай карту */
+.bus-h { font: 700 1.1rem var(--font-display); margin-bottom: 8px; text-align: center; }
+.bus-steps { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 10px; }
+.bus-step { font-size: .78rem; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.bus-step.cur { border-color: var(--accent); color: var(--fg); font-weight: 700; }
+.bus-step.done { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--fg); }
+.bus-row { justify-content: center; gap: 8px; min-height: 80px; }
+.bus-last { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; justify-content: center; font-size: .85rem; margin: 8px 0; }
+.bus-last.ok { color: #2c8a4a; } .bus-last.bad { color: #c2453a; }
+.pcard.mini { width: 30px; height: 44px; font-size: .75rem; }
+.pcard.peek { outline: 2px dashed var(--accent); }
+.bus-btns { justify-content: center; margin-top: 12px; }
+.bus-opt.red { background: #c2453a; border-color: #c2453a; color: #fff; }
+.table .bus-step { color: #cfe6d6; border-color: rgba(255,255,255,.3); }
+.table .bus-step.cur { color: #fff; border-color: #f3b04a; }
+.table .bus-step.done { color: #fff; background: rgba(255,255,255,.15); }
+.table .bus-h, .table .hint-text, .table .bc-h { color: #f4efe3; }
+.table .bus-last.ok { color: #a6e8b9; } .table .bus-last.bad { color: #ffb4aa; }

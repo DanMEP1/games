@@ -14,7 +14,7 @@
   const R = {};
 
   const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣', '?': '?' };
-  const RANK = { 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'В', 12: 'Д', 13: 'К', 14: 'Т' };
+  const RANK = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'В', 12: 'Д', 13: 'К', 14: 'Т' };
   const LETTERS = 'АБВГДЕЖЗИК'.split('');
   const RPS_NAME = { r: 'Камень', s: 'Ножницы', p: 'Бумага' };
   const ui = { word: '', promo: null, path: null, sel: null, key: '', guess: '', side: 'R' };
@@ -155,6 +155,8 @@
     } else if (id === 'ladder') {
       box.style.display = 'flex'; box.style.flexDirection = 'column'; box.style.gap = '3px';
       ['ДЕНЬ', 'ТЕНЬ', 'ТЕНТ', 'НОЧЬ'].forEach((x, i) => box.append(h('span', { style: 'padding:3px 10px;border-radius:5px;font:700 12px var(--font-display);letter-spacing:.2em;text-align:center;background:' + (i === 0 || i === 3 ? 'var(--p0)' : 'var(--panel)') + ';color:' + (i === 0 || i === 3 ? '#fff' : 'var(--fg)') + ';border:1px solid var(--line)' }, x)));
+    } else if (id === 'bus') {
+      [['10', 'H', 1], ['4', 'S', 0], ['К', 'D', 1], ['?', '', 0]].forEach(([t, s2, red], i) => box.append(h('div', { class: 'pcard' + (red ? ' red' : '') + (s2 ? '' : ' back'), style: `transform:rotate(${(i - 1.5) * 7}deg);margin-left:${i ? -14 : 0}px;width:42px;height:62px` }, s2 ? h('span', null, t) : null, s2 ? h('span', { class: 's' }, { H: '♥', S: '♠', D: '♦' }[s2]) : null)));
     } else if (id === 'bj21') {
       box.style.display = 'flex';
       [['-10deg', 'Т', 'S'], ['10deg', '10', 'H']].forEach(([rot, r, s], i) => box.append(
@@ -592,6 +594,43 @@
     return out;
   }
 
+
+  /* ---------- угадай карту ---------- */
+  function drawBus(ctx) {
+    const { v } = ctx;
+    const stage = v.run.length;
+    const Q = ['Красная или чёрная?', 'Больше ⬆ или меньше ⬇ предыдущей?', 'По центру или сбоку от двух карт?', 'Какая масть?'];
+    const OPTS = [
+      [['red', '♥♦ Красная', 'red'], ['black', '♠♣ Чёрная', '']],
+      [['high', '⬆ Больше', ''], ['low', '⬇ Меньше', '']],
+      [['in', 'По центру', ''], ['out', 'Сбоку', '']],
+      [['S', '♠', ''], ['H', '♥', 'red'], ['D', '♦', 'red'], ['C', '♣', '']],
+    ];
+    const steps = h('div', { class: 'bus-steps' });
+    Q.forEach((q, i) => steps.append(h('div', { class: 'bus-step' + (i < stage ? ' done' : i === stage ? ' cur' : '') }, (i < stage ? '✓ ' : '') + q)));
+    const row = (arr, next) => {
+      const el = h('div', { class: 'row bus-row' });
+      arr.forEach((c) => el.append(cardEl(c)));
+      if (next) el.append(next.r ? cardEl(next, { cls: 'peek' }) : cardEl({ s: '?' }));
+      return el;
+    };
+    const lastLine = (l, who) => l ? h('div', { class: 'bus-last ' + (l.ok ? 'ok' : 'bad') }, h('span', null, who + (l.ok ? ': верно' : ': ошибка') + ' — '), ...l.cards.map((c) => cardEl(c, { cls: 'mini' }))) : null;
+    const btns = h('div', { class: 'btns bus-btns' });
+    if (!ctx.readonly) OPTS[stage].forEach(([a, t, cls]) => btns.append(h('button', { class: 'btn primary bus-opt ' + cls, disabled: !ctx.canMove, onclick: () => ctx.send({ a }) }, t)));
+    return h('div', { class: 'board', style: 'width:min(100%,640px)' },
+      h('div', { class: 'table' },
+        h('div', { class: 'bus-h' }, 'Этап ' + (stage + 1) + ' из 4'),
+        steps,
+        row(v.run, v.next || { s: '?' }),
+        v.hint ? h('p', { class: 'hint-text' }, 'Подсказка: следующая карта ' + v.hint) : null,
+        lastLine(v.last, 'Ваша попытка'),
+        h('div', { class: 'deck' }, h('div', null, 'Ваших ошибок: ' + v.fails), h('div', null, 'В колоде: ' + v.deckCount)),
+        h('h4', { class: 'bc-h' }, 'Соперник · этап ' + (v.oppRun.length + 1) + ' · ошибок: ' + v.oppFails + (v.oppDone ? ' · уже прошёл все этапы' : '')),
+        v.oppRun.length ? row(v.oppRun) : null,
+        lastLine(v.oppLast, 'Соперник')),
+      btns);
+  }
+
   /* ---------- домино ---------- */
   const PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   function half(n) {
@@ -671,7 +710,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);
