@@ -935,10 +935,20 @@
     ctx.canMove = !ctx.readonly && !ctx.v.over && (ctx.local || ctx.v.simul || ctx.v.turn === ctx.seat);
     ctx.redraw = () => R.draw(el, ctx);
     el.replaceChildren(DRAW[ctx.game.id](ctx));
+    /* плавное появление только изменившихся элементов */
+    try {
+      const all = Array.from(el.querySelectorAll('*'));
+      const snap = all.map((n) => n.outerHTML);
+      const gid = ctx.game.id;
+      if (ui.snap && ui.snap.gid === gid && ui.snap.list.length === snap.length && !ctx.noAnim) {
+        all.forEach((n, i) => { if (!n.firstElementChild && n.tagName !== 'path' && n.tagName !== 'g' && snap[i] !== ui.snap.list[i]) n.classList.add('pop'); });
+      }
+      ui.snap = { gid, list: snap };
+    } catch (e) { /* анимация не критична */ }
     if (ctx.v.blind) el.append(h('p', { class: 'hint-text' }, ctx.v.selfHidden ? 'Вы спрятали игру от учителя' : 'Администратор скрыл от вас игру'));
     if (ctx.v.modNotes && ctx.v.modNotes.length) el.append(h('p', { class: 'hint-text' }, 'Включены модификаторы: ' + ctx.v.modNotes.join('; ')));
   };
-  R.reset = function () { ui.path = null; ui.sel = null; ui.key = ''; };
+  R.reset = function () { ui.snap = null; ui.path = null; ui.sel = null; ui.key = ''; };
 
   root.Render = R;
 })(window);
