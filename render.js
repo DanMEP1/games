@@ -788,19 +788,40 @@
   }
 
   /* ---------- память ---------- */
-  const MEM_SHAPE = ['●', '■', '▲', '◆'];
+  const MEM_ICONS = [
+    '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    '<path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5z"/>',
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    '<path d="M5 19C5 9 10 5 19 5c0 9-4 14-14 14zM5 19l8-8"/>',
+    '<circle cx="8" cy="8" r="4"/><path d="M11 11l9 9M16 16l2-2M18 18l2-2"/>',
+    '<circle cx="12" cy="5" r="2"/><path d="M12 7v14M8 11h8M4 14c0 4 3.5 7 8 7s8-3 8-7M4 14l-1.5 2M20 14l1.5 2"/>',
+    '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21a2 2 0 0 0 4 0"/>',
+    '<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5a4.8 4.8 0 0 1 .5 9.5z"/>',
+    '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+    '<path d="M13 2L5 13h6l-1 9 9-12h-6z"/>',
+    '<circle cx="12" cy="12" r="2.2"/><path d="M12 9.8C10 6 10.5 3 12 3s2 3-0 6.8M14.2 12C18 10 21 10.5 21 12s-3 2-6.8 0M12 14.2c2 3.8 1.5 6.8 0 6.8s-2-3 0-6.8M9.8 12C6 14 3 13.5 3 12s3-2 6.8 0"/>',
+  ];
+  const memSym = (c) => {
+    const s = h('span', { class: 'mem-sym' });
+    s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MEM_ICONS[c % MEM_ICONS.length] + '</svg>';
+    return s;
+  };
   function drawMemory(ctx) {
     const { v } = ctx;
-    const face = (c) => h('span', { class: 'mem-sym c' + Math.floor(c / 4) }, MEM_SHAPE[c % 4]);
+    const prev = ui.memPrev && ui.memPrev.length === v.cards.length ? ui.memPrev : null;
     const grid = h('div', { class: 'mem-grid' });
     v.cards.forEach((c, i) => {
       const open = c !== null;
       const own = v.matched[i];
       const hinted = v.hint && v.hint.includes(i);
-      const cls = 'mem-card' + (open ? ' open' : '') + (own !== null ? ' got p' + own : '') + (hinted ? ' hint' : '');
-      const peek = !open && v.all ? h('span', { class: 'mem-peek' }, face(v.all[i])) : null;
-      grid.append(h('button', { class: cls, disabled: !ctx.canMove || own !== null, 'aria-label': 'Карточка ' + (i + 1), onclick: () => ctx.send({ i }) }, open ? face(c) : peek));
+      const fresh = prev && open && !prev[i];
+      const newGot = prev && own !== null && prev[i] !== 'got';
+      const cls = 'mem-card' + (open ? ' open' : '') + (own !== null ? ' got p' + own : '') + (hinted ? ' hint' : '') + (fresh ? ' flip' : '') + (newGot ? ' match' : '');
+      const peek = !open && v.all ? h('span', { class: 'mem-peek' }, memSym(v.all[i])) : null;
+      grid.append(h('button', { class: cls, disabled: !ctx.canMove || own !== null, 'aria-label': 'Карточка ' + (i + 1), onclick: () => ctx.send({ i }) }, open ? memSym(c) : peek));
     });
+    ui.memPrev = v.cards.map((c, i) => (v.matched[i] !== null ? 'got' : c !== null));
     return h('div', { class: 'board', style: 'width:min(100%,520px)' }, grid);
   }
 
@@ -948,7 +969,7 @@
     if (ctx.v.blind) el.append(h('p', { class: 'hint-text' }, ctx.v.selfHidden ? 'Вы спрятали игру от учителя' : 'Администратор скрыл от вас игру'));
     if (ctx.v.modNotes && ctx.v.modNotes.length) el.append(h('p', { class: 'hint-text' }, 'Включены модификаторы: ' + ctx.v.modNotes.join('; ')));
   };
-  R.reset = function () { ui.snap = null; ui.path = null; ui.sel = null; ui.key = ''; };
+  R.reset = function () { ui.snap = null; ui.memPrev = null; ui.path = null; ui.sel = null; ui.key = ''; };
 
   root.Render = R;
 })(window);
