@@ -437,9 +437,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* память: монохромные значки и анимации */
-.mem-sym { display: grid; place-items: center; width: 62%; color: #2b2a33; }
-.mem-sym svg { width: 100%; height: auto; }
-.mem-card.got .mem-sym { color: #2b2a33; }
+.mem-sym.c0 { color: #c2453a; } .mem-sym.c1 { color: #2d6fb5; } .mem-sym.c2 { color: #2c8a4a; }
 .mem-card { transition: transform .15s ease, box-shadow .15s ease; }
 @keyframes mem-flip { from { transform: rotateY(90deg) scale(.96); } to { transform: none; } }
 @keyframes mem-match { 0% { transform: none; } 40% { transform: scale(1.1); } 100% { transform: none; } }
@@ -447,4 +445,3 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 .mem-card.match { animation: mem-match .4s ease-out; }
 .mem-card.flip .mem-sym { animation: fade-in .3s ease-out; }
 .mem-peek { display: grid; place-items: center; width: 100%; }
-.mem-peek .mem-sym { width: 50%; }
