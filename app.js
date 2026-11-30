@@ -147,7 +147,7 @@
   }
 
   function restart() {
-    S.state = G[S.gameId].init();
+    S.state = G[S.gameId].init(S.state);
     S.hist = [];
     S.moves++;
     R.reset();
@@ -506,7 +506,7 @@
   $('leave').addEventListener('click', leave);
   $('rematch').addEventListener('click', () => {
     if (!S) return;
-    if (S.role === 'local') { S.state = G[S.gameId].init(); R.reset(); refresh(); }
+    if (S.role === 'local') { S.state = G[S.gameId].init(S.state); R.reset(); refresh(); }
     else if (S.role === 'host') restart();
     else if (S.conn && S.conn.open) S.conn.send({ t: 'rematch' });
   });

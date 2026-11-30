@@ -17,7 +17,7 @@
   const SEAT = { key: 'seat', label: 'Игрок', type: 'seat' };
   const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang'];
   const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'mills', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
@@ -251,6 +251,23 @@
     { id: 'mills_fly', kind: 'action', title: 'Разрешить прыжки обоим игрокам', games: ['mills'], params: [],
       desc: 'Переключает: фигуры прыгают на любую пустую точку, а не только на соседнюю.' },
 
+    /* ----- виселица ----- */
+    { id: 'hang_reveal', kind: 'persistent', title: 'Показать угадывающему слово', games: ['hang'], params: [],
+      desc: 'Игрок, который угадывает, видит слово целиком, но ходить ему всё равно нужно.' },
+    { id: 'hang_nowords', kind: 'persistent', title: 'Запретить называть слово целиком', games: ['hang'], params: [],
+      desc: 'Угадывающий может называть только буквы.' },
+    { id: 'hang_letter', kind: 'action', title: 'Подсказка: открыть случайную букву', games: ['hang'], params: [],
+      desc: 'В слове открываются все места одной ещё не названной буквы, ошибок это не даёт.' },
+    { id: 'hang_life', kind: 'action', title: 'Убрать ошибки угадывающему', games: ['hang'], params: [num('n', 'Сколько ошибок убрать', 1, 7)],
+      desc: 'Виселица становится на несколько частей короче.' },
+    { id: 'hang_hit', kind: 'action', title: 'Добавить ошибки угадывающему', games: ['hang'], params: [num('n', 'Сколько ошибок добавить', 1, 7)],
+      desc: 'Если ошибок станет семь, угадывающего вешают, и партия заканчивается.' },
+    { id: 'hang_word', kind: 'action', title: 'Сменить слово на случайное', games: ['hang'], params: [],
+      desc: 'Загаданное слово заменяется другим, названные буквы забываются, ошибки остаются.' },
+    { id: 'play_hang', kind: 'action', title: 'Назвать букву за угадывающего', games: ['hang'],
+      params: [sel('letter', 'Буква', 'абвгдежзийклмнопрстуфхцчшщъыьэюя'.split('').map((x) => [x, x.toUpperCase()]))],
+      desc: 'Игрок называет эту букву, если слово уже загадано.' },
+
     /* ----- домино ----- */
     { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
       desc: 'Игрок видит все кости соперника.' },
@@ -309,12 +326,13 @@
   };
 
   const hasOver = (s) => s.over;
-  M.inSetup = (gameId, s) => (gameId === 'bs' || gameId === 'bulls') && s.phase !== 'play';
+  M.inSetup = (gameId, s) => (gameId === 'bs' || gameId === 'bulls' || gameId === 'hang') && s.phase !== 'play';
   M.simul = (gameId) => gameId === 'rps';
   /* Кто должен сходить: у «Камня, ножниц, бумаги» оба сразу. */
   M.autoSeats = (gameId, s) => {
     if (gameId === 'rps') return [0, 1].filter((p) => s.picks[p] === null);
     if (gameId === 'bulls' && s.phase === 'setup') return [0, 1].filter((p) => s.secrets[p] === null);
+    if (gameId === 'hang' && s.phase === 'setup') return [s.setter];
     return [s.turn];
   };
   const inPlay = (gameId, s) => !s.over && !M.inSetup(gameId, s);
@@ -338,6 +356,7 @@
         if (x && x.toUpperCase() === mod.params.piece) return 'Администратор запретил вам ходить этой фигурой';
       }
       if (mod.id === 'nim_limit' && gameId === 'nim' && mod.params.seat === p && m && Number.isInteger(m.n) && m.n > mod.params.max) return 'Администратор разрешил брать не больше ' + mod.params.max;
+      if (mod.id === 'hang_nowords' && gameId === 'hang' && m && m.word !== undefined && s.phase === 'play') return 'Администратор разрешил называть только буквы';
       if (mod.id === 'dk_limit' && gameId === 'durak' && m && m.attack && s.table.length >= mod.params.n) return 'Лимит карт на столе: ' + mod.params.n;
       if (mod.id === 'gm_radius' && gameId === 'gomoku' && m && Number.isInteger(m.r) && Number.isInteger(m.c)) {
         let any = false, close = false;
@@ -439,6 +458,17 @@
       const safe = edges.filter((e) => !adj(e).some(([r, c]) => sides(r, c) === 2));
       return pick(safe.length ? safe : edges);
     }
+    if (gameId === 'hang') {
+      if (s.phase === 'setup') return p === s.setter ? { random: true } : null;
+      if (p === s.setter) return null;
+      const mask = g.mask(s), len = mask.length;
+      const cand = Array.from(G.ladder.wset(len)).filter((w) => w.split('').every((c, i) => (mask[i] ? mask[i] === c : !s.guessed.includes(c))));
+      const cnt = {};
+      cand.forEach((w) => new Set(w.split('')).forEach((c) => { if (!s.guessed.includes(c)) cnt[c] = (cnt[c] || 0) + 1; }));
+      let best = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0];
+      if (!best) best = g.letters.split('').filter((c) => !s.guessed.includes(c))[0];
+      return best ? { letter: best } : null;
+    }
     if (gameId === 'kalah') {
       const opts = [0, 1, 2, 3, 4, 5].filter((i) => s.pits[p * 7 + i] > 0);
       if (!opts.length) return null;
@@ -532,6 +562,7 @@
     else if (gameId === 'dots') { v.h = nulls(6, 5); v.v = nulls(5, 6); v.boxes = nulls(5, 5); v.last = null; }
     else if (gameId === 'rps') { v.history = []; v.mine = null; v.oppPicked = false; v.score = [0, 0]; }
     else if (gameId === 'bulls') { v.mySecret = null; v.myGuesses = []; v.oppGuesses = []; v.hints = []; }
+    else if (gameId === 'hang') { v.mask = v.mask && v.mask.map(() => null); v.guessed = []; v.wrong = 0; v.word = null; }
     else if (gameId === 'kalah') { v.pits = Array(14).fill(0); v.last = null; }
     else if (gameId === 'nim') { v.heaps = v.heaps.map(() => 0); v.last = null; }
     else if (gameId === 'memory') { v.cards = v.cards.map(() => null); v.matched = v.matched.map(() => null); v.open = []; v.hint = null; v.all = null; }
@@ -579,6 +610,7 @@
       if (gameId === 'rps') v.oppPick = s.picks[1 - p];
       if (gameId === 'ladder') v.oppChain = s.chains[1 - p].slice();
       if (gameId === 'memory') v.all = s.cards.slice();
+      if (gameId === 'hang') v.word = s.word;
     }
     // Игрок сам спрятал карты от учителя: скрываем на стороне хозяина, как и при blind.
     if (opts && opts.hide && opts.hide[p] && !god) { blind(gameId, v); v.selfHidden = true; }
@@ -592,6 +624,7 @@
       else if (mod.id === 'dom_peek' && gameId === 'domino' && seat === p) v.oppHand = s.hands[1 - p].map((x) => x.slice());
       else if (mod.id === 'bulls_reveal' && gameId === 'bulls' && seat === p) v.oppSecret = s.secrets[1 - p];
       else if (mod.id === 'bus_peek' && gameId === 'bus' && seat === p) v.next = s.deck.length ? { r: s.deck[s.deck.length - 1].r, s: s.deck[s.deck.length - 1].s } : null;
+      else if (mod.id === 'hang_reveal' && gameId === 'hang' && p !== s.setter) v.word = s.word;
       else if (mod.id === 'mem_peek' && gameId === 'memory' && seat === p) v.all = s.cards.slice();
       else if (mod.id === 'ladder_reveal' && gameId === 'ladder' && seat === p) v.oppChain = s.chains[1 - p].slice();
       else if (mod.id === 'rps_reveal' && gameId === 'rps' && seat === p) v.oppPick = s.picks[1 - p];
@@ -795,6 +828,19 @@
         s.hints[a.seat].push({ pos, digit: s.secrets[1 - a.seat][pos] });
         return null;
       }
+      case 'hang_letter': {
+        if (s.over || s.phase !== 'play') return 'Слово ещё не загадано';
+        const left = Array.from(new Set(s.word.split(''))).filter((c) => !s.guessed.includes(c));
+        if (left.length <= 1) return 'Осталась одна буква, подсказывать нечего';
+        s.guessed.push(left[Math.floor(Math.random() * left.length)]); return null;
+      }
+      case 'hang_life': s.wrong = Math.max(0, s.wrong - a.n); return null;
+      case 'hang_hit': { s.wrong = Math.min(G.hang.max, s.wrong + a.n); G.hang.settle(s); return null; }
+      case 'hang_word': {
+        if (s.over || s.phase !== 'play') return 'Слово ещё не загадано';
+        s.word = G.hang.randomWord(); s.guessed = []; return null;
+      }
+      case 'play_hang': return playAs('hang', s, 1 - s.setter, { letter: a.letter });
       case 'kalah_set': { s.pits[a.seat * 7 + a.pit - 1] = a.n; s.last = null; G.kalah.settle(s); return null; }
       case 'kalah_gift': { s.pits[a.seat * 7 + 6] += a.n; G.kalah.settle(s); return null; }
       case 'kalah_swap': {

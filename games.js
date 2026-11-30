@@ -1275,7 +1275,71 @@ const handIdx = (hand, ref) => {
     view(s) { return { board: s.board.slice(), toPlace: s.toPlace.slice(), turn: s.turn, rem: s.rem, flyAll: s.flyAll, over: s.over, winner: s.winner, last: s.last }; },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills'];
+  /* ---------- Виселица ---------- */
+  const HG_MAX = 7;
+  const HG_LETTERS = 'абвгдежзийклмнопрстуфхцчшщъыьэюя';
+  const hgNorm = (x) => String(x || '').trim().toLowerCase().replace(/ё/g, 'е');
+  const hgValid = (w) => /^[а-я]{3,12}$/.test(w);
+  const hgRandom = () => { const len = 5 + rnd(2); const l = Array.from(wset(len)); return l[rnd(l.length)]; };
+  G.hang = {
+    id: 'hang',
+    title: 'Виселица',
+    blurb: 'Один загадывает слово, другой угадывает по буквам.',
+    rules: 'Один игрок загадывает слово (от 3 до 12 букв) или берёт случайное, и только он вводит слово. Второй называет буквы: если буква есть в слове, она открывается. Каждая ошибка дорисовывает часть виселицы, на седьмой ошибке угадывающего вешают, и он проигрывает. Можно назвать слово целиком, но неверная попытка тоже считается ошибкой. Если угадывающий откроет всё слово, он побеждает. В новой партии игроки меняются ролями. Буквы «е» и «ё» считаются одной.',
+    seatLabels: null,
+    max: HG_MAX, letters: HG_LETTERS, valid: hgValid, norm: hgNorm, randomWord: hgRandom,
+    free: (m) => !!(m && (m.word || m.random)),
+    /* В новой партии роли меняются */
+    init(prev) {
+      const setter = prev && prev.setter !== undefined ? 1 - prev.setter : 0;
+      return { phase: 'setup', setter, word: null, guessed: [], wrong: 0, turn: setter, over: false, winner: null };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (!m) return 'Неверный ход';
+      const guesser = 1 - s.setter;
+      if (s.phase === 'setup') {
+        if (p !== s.setter) return 'Сейчас слово загадывает соперник';
+        if (m.random) s.word = hgRandom();
+        else { const w = hgNorm(m.word); if (!hgValid(w)) return 'Нужно слово из 3-12 русских букв'; s.word = w; }
+        s.phase = 'play'; s.turn = guesser;
+        return null;
+      }
+      if (p !== guesser) return 'Вы загадали слово, теперь угадывает соперник';
+      if (m.letter !== undefined) {
+        const l = hgNorm(m.letter);
+        if (!/^[а-я]$/.test(l)) return 'Нужна одна русская буква';
+        if (s.guessed.includes(l)) return 'Эта буква уже называлась';
+        s.guessed.push(l);
+        if (!s.word.includes(l)) s.wrong++;
+      } else if (m.word !== undefined) {
+        const w = hgNorm(m.word);
+        if (!hgValid(w)) return 'Нужно слово из 3-12 русских букв';
+        if (w === s.word) s.word.split('').forEach((c) => { if (!s.guessed.includes(c)) s.guessed.push(c); });
+        else s.wrong++;
+      } else return 'Неверный ход';
+      G.hang.settle(s);
+      return null;
+    },
+    /* Итог по текущему состоянию (нужен и после правок админа) */
+    settle(s) {
+      if (s.phase !== 'play') return;
+      s.over = false; s.winner = null;
+      if (s.wrong >= HG_MAX) { s.over = true; s.winner = s.setter; }
+      else if (s.word.split('').every((c) => s.guessed.includes(c))) { s.over = true; s.winner = 1 - s.setter; }
+    },
+    mask(s) { return s.word === null ? null : s.word.split('').map((c) => (s.guessed.includes(c) ? c : null)); },
+    view(s, p) {
+      const isSetter = p === s.setter;
+      return {
+        phase: s.phase, turn: s.turn, over: s.over, winner: s.winner, max: HG_MAX, setter: s.setter, isSetter,
+        hasWord: s.word !== null, word: isSetter ? s.word : null, mask: G.hang.mask(s),
+        guessed: s.guessed.slice(), wrong: s.wrong, revealed: s.over ? s.word : null,
+      };
+    },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);

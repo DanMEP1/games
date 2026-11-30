@@ -393,3 +393,18 @@ button.dom.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px #fff; }
 .mill-piece.p0 { fill: #f4efe3; stroke: #2a2420; } .mill-piece.p1 { fill: #2a2420; stroke: #000; }
 .mill-piece.sel { stroke: var(--accent); stroke-width: 5; } .mill-piece.can { stroke: var(--accent); }
 .mill-piece.rem { stroke: #c2453a; stroke-width: 5; } .mill-piece.last { stroke: #86b05a; stroke-width: 4; }
+
+/* виселица */
+.hg-top { display: flex; gap: 16px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.hg-svg { width: 140px; height: auto; color: var(--fg); }
+.hg-count { margin: 0 0 4px; font: 700 1.1rem var(--font-display); }
+.hg-word { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 14px 0; }
+.hg-cell { width: 2.1rem; height: 2.7rem; display: grid; place-items: center; border-bottom: 3px solid var(--fg); font: 700 1.5rem var(--font-display); }
+.hg-cell.hid { color: var(--muted); opacity: .55; }
+.hg-cell.miss { color: var(--p1); }
+.hg-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.4rem, 1fr)); gap: 6px; margin: 10px 0; }
+.hg-key { padding: 8px 0; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 700 1rem var(--font-display); cursor: pointer; }
+.hg-key:disabled { cursor: default; opacity: .6; }
+.hg-key.hit { background: var(--p0); color: #fff; border-color: transparent; }
+.hg-key.bad { background: var(--p1); color: #fff; border-color: transparent; opacity: .5; }
+.hg-input { width: 12ch; letter-spacing: .12em; font-size: 1.2rem; }

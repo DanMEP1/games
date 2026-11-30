@@ -54,6 +54,11 @@
       if (ctx.readonly) return { text: 'Раунд ' + v.round, tone: '' };
       return v.mine !== null ? { text: 'Выбор сделан. Ждём соперника', tone: '' } : { text: 'Сделайте выбор', tone: 'mine' };
     }
+    if (game.id === 'hang') {
+      if (ctx.readonly) return { text: v.phase === 'setup' ? 'Загадывается слово' : 'Угадывает: ' + L[1 - v.setter], tone: '' };
+      if (v.phase === 'setup') return ctx.local || seat === v.setter ? { text: 'Загадайте слово или возьмите случайное', tone: 'mine' } : { text: 'Соперник загадывает слово', tone: '' };
+      return seat === v.setter ? { text: 'Соперник угадывает ваше слово', tone: '' } : { text: 'Ваш ход: назовите букву или слово', tone: 'mine' };
+    }
     if (game.id === 'bulls' && v.phase === 'setup') {
       if (ctx.readonly) return { text: 'Игроки загадывают числа', tone: '' };
       return v.hasSecret[seat] ? { text: 'Ждём, пока соперник загадает число', tone: '' } : { text: 'Загадайте число из четырёх разных цифр', tone: 'mine' };
@@ -154,6 +159,9 @@
     } else if (id === 'rps') {
       box.style.display = 'flex'; box.style.gap = '8px';
       ['К', 'Н', 'Б'].forEach((x, i) => box.append(h('span', { style: 'width:34px;height:34px;border-radius:50%;background:' + ['var(--p0)', 'var(--p1)', '#f1c84a'][i] + ';color:#fff;display:grid;place-items:center;font:700 16px var(--font-display)' }, x)));
+    } else if (id === 'hang') {
+      box.style.display = 'flex'; box.style.gap = '4px';
+      ['В', 'И', '_', 'Е', '_', 'И', 'Ц', 'А'].slice(0, 6).forEach((x) => box.append(h('span', { style: 'width:20px;height:30px;border-bottom:3px solid var(--fg);display:grid;place-items:end center;font:700 15px var(--font-display);color:var(--fg)' }, x === '_' ? '' : x)));
     } else if (id === 'bulls') {
       box.style.display = 'flex'; box.style.gap = '5px';
       ['4', '2', '0', '7'].forEach((x) => box.append(h('span', { style: 'width:26px;height:34px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font:700 16px var(--font-display);color:var(--fg)' }, x)));
@@ -525,6 +533,73 @@
   }
 
 
+  /* ---------- виселица ---------- */
+  function hangSvg(n) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 160 190'); svg.setAttribute('class', 'hg-svg');
+    const parts = [
+      '<path d="M10 180H90M50 180V15" />',
+      '<path d="M50 15H112M50 42L75 15" /><path d="M112 15V38" />',
+      '<circle cx="112" cy="52" r="14" />',
+      '<path d="M112 66V118" />',
+      '<path d="M112 80L92 104M112 80L132 104" />',
+      '<path d="M112 118L94 152" />',
+      '<path d="M112 118L130 152" />',
+    ];
+    svg.innerHTML = '<g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">' + parts.slice(0, n).join('') + '</g>';
+    return svg;
+  }
+  function drawHang(ctx) {
+    const { v, seat } = ctx;
+    const out = h('div', { class: 'board', style: 'width:min(100%,560px)' });
+    const asSetter = ctx.local || seat === v.setter;
+    if (v.phase === 'setup') {
+      if (ctx.readonly || !asSetter) { out.append(h('p', { class: 'hint-text' }, ctx.readonly ? 'Загадывается слово.' : 'Соперник загадывает слово. Подождите.')); return out; }
+      const ok = (x) => /^[а-яё]{3,12}$/i.test(x);
+      const go = () => { if (!ok(ui.word.trim())) { ctx.toast('Нужно слово из 3-12 русских букв'); return; } const w = ui.word.trim(); ui.word = ''; ctx.send({ word: w }); };
+      const input = h('input', {
+        id: 'hgInput', class: 'bc-input hg-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 12, placeholder: 'слово', value: ui.word,
+        'aria-label': 'Загаданное слово',
+        oninput: (e) => { ui.word = e.target.value.replace(/[^а-яёА-ЯЁ]/g, '').slice(0, 12); e.target.value = ui.word; },
+        onkeydown: (e) => { if (e.key === 'Enter') go(); },
+      });
+      out.append(h('p', { class: 'hint-text' }, 'Загадайте слово от 3 до 12 букв. Соперник его не увидит.'),
+        h('div', { class: 'bc-form' }, input, h('button', { class: 'btn primary', onclick: go }, 'Загадать'), h('button', { class: 'btn', onclick: () => ctx.send({ random: true }) }, 'Случайное')));
+      return out;
+    }
+    const mask = v.mask || [];
+    const word = v.word || v.revealed;
+    const guessed = v.guessed || [];
+    const cells = mask.map((c, i) => {
+      const shown = c || (v.over && word ? word[i] : null);
+      return h('span', { class: 'hg-cell' + (c ? ' on' : shown ? ' miss' : (word && !c ? ' hid' : '')) }, shown ? shown.toUpperCase() : (word ? word[i].toUpperCase() : ''));
+    });
+    const canGuess = ctx.canMove && !asSetter || (ctx.local && ctx.canMove);
+    const guessBlock = [];
+    if (!asSetter || ctx.local) {
+      const key = (l) => {
+        const used = guessed.includes(l);
+        const hit = used && word ? word.includes(l) : used && mask.includes(l);
+        return h('button', { class: 'hg-key' + (used ? (hit ? ' hit' : ' bad') : ''), disabled: used || !ctx.canMove, onclick: () => ctx.send({ letter: l }) }, l.toUpperCase());
+      };
+      const go = () => { const w = ui.guess.trim(); if (!/^[а-яё]{3,12}$/i.test(w)) { ctx.toast('Нужно слово из 3-12 русских букв'); return; } ui.guess = ''; ctx.send({ word: w }); };
+      guessBlock.push(h('div', { class: 'hg-keys' }, 'абвгдежзийклмнопрстуфхцчшщъыьэюя'.split('').filter((l) => l !== 'ё').map(key)));
+      guessBlock.push(h('div', { class: 'bc-form' },
+        h('input', { id: 'hgGuess', class: 'bc-input hg-input', autocomplete: 'off', spellcheck: 'false', maxlength: 12, placeholder: 'слово целиком', value: ui.guess, disabled: !ctx.canMove,
+          oninput: (e) => { ui.guess = e.target.value.replace(/[^а-яёА-ЯЁ]/g, '').slice(0, 12); e.target.value = ui.guess; },
+          onkeydown: (e) => { if (e.key === 'Enter' && ctx.canMove) go(); } }),
+        h('button', { class: 'btn', disabled: !ctx.canMove, onclick: go }, 'Назвать слово')));
+    }
+    out.append(...[
+      h('div', { class: 'hg-top' }, hangSvg(v.wrong), h('div', null, h('p', { class: 'hg-count' }, 'Ошибки: ' + v.wrong + ' из ' + v.max),
+        h('p', { class: 'hint-text' }, guessed.length ? 'Названо: ' + guessed.map((x) => x.toUpperCase()).join(' ') : 'Букв пока не называли'))),
+      h('div', { class: 'hg-word' }, cells),
+      asSetter && !ctx.local && !v.over ? h('p', { class: 'hint-text' }, 'Это ваше слово, соперник видит только закрытые буквы.') : null,
+      ...guessBlock].filter(Boolean));
+    return out;
+  }
+
   /* ---------- превращение слова ---------- */
   function drawLadder(ctx) {
     const { v } = ctx;
@@ -852,7 +927,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);
