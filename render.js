@@ -17,7 +17,7 @@
   const RANK = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'В', 12: 'Д', 13: 'К', 14: 'Т' };
   const LETTERS = 'АБВГДЕЖЗИК'.split('');
   const RPS_NAME = { r: 'Камень', s: 'Ножницы', p: 'Бумага' };
-  const ui = { word: '', promo: null, path: null, sel: null, key: '', guess: '', side: 'R' };
+  const ui = { word: '', promo: null, nim: null, mill: null, path: null, sel: null, key: '', guess: '', side: 'R' };
 
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -77,6 +77,14 @@
       const who = ctx.readonly ? L[v.last.p] : v.last.p === seat ? 'Вы' : 'Соперник';
       const res = { miss: 'мимо', hit: 'ранил', sunk: 'потопил' }[v.last.res];
       return who + ': ' + LETTERS[v.last.c] + (v.last.r + 1) + ', ' + res;
+    }
+    if (game.id === 'kalah') { const a = ctx.readonly || ctx.local ? v.pits[6] : v.pits[seat * 7 + 6], b = ctx.readonly || ctx.local ? v.pits[13] : v.pits[(1 - seat) * 7 + 6]; return (ctx.readonly || ctx.local ? 'Калахи: нижний ' : 'Калахи: вы ') + a + ', ' + (ctx.readonly || ctx.local ? 'верхний ' : 'соперник ') + b + (v.noCapture ? ' (захваты отключены)' : ''); }
+    if (game.id === 'nim') return v.over ? '' : 'Камней осталось: ' + v.heaps.reduce((x, y) => x + y, 0) + (v.last ? '. Последний ход: ' + (v.last.p === seat && !ctx.readonly && !ctx.local ? 'вы' : ctx.local || ctx.readonly ? L[v.last.p] : 'соперник') + ' взял ' + v.last.n : '');
+    if (game.id === 'memory') return 'Пары: ' + (ctx.readonly || ctx.local ? L[0] + ' ' + v.score[0] + ', ' + L[1] + ' ' + v.score[1] : 'вы ' + v.score[seat] + ', соперник ' + v.score[1 - seat]);
+    if (game.id === 'mills' && !v.over) {
+      if (v.rem) return 'Мельница! Нужно снять фигуру соперника';
+      if (v.toPlace[0] + v.toPlace[1] > 0) return 'Осталось поставить: ' + L[0] + ' ' + v.toPlace[0] + ', ' + L[1] + ' ' + v.toPlace[1];
+      return v.flyAll ? 'Фигуры прыгают на любую пустую точку' : '';
     }
     if (game.id === 'chess') {
       if (v.over) return v.reason ? 'Причина: ' + v.reason : '';
@@ -157,6 +165,18 @@
       ['ДЕНЬ', 'ТЕНЬ', 'ТЕНТ', 'НОЧЬ'].forEach((x, i) => box.append(h('span', { style: 'padding:3px 10px;border-radius:5px;font:700 12px var(--font-display);letter-spacing:.2em;text-align:center;background:' + (i === 0 || i === 3 ? 'var(--p0)' : 'var(--panel)') + ';color:' + (i === 0 || i === 3 ? '#fff' : 'var(--fg)') + ';border:1px solid var(--line)' }, x)));
     } else if (id === 'bus') {
       [['10', 'H', 1], ['4', 'S', 0], ['К', 'D', 1], ['?', '', 0]].forEach(([t, s2, red], i) => box.append(h('div', { class: 'pcard' + (red ? ' red' : '') + (s2 ? '' : ' back'), style: `transform:rotate(${(i - 1.5) * 7}deg);margin-left:${i ? -14 : 0}px;width:42px;height:62px` }, s2 ? h('span', null, t) : null, s2 ? h('span', { class: 's' }, { H: '♥', S: '♠', D: '♦' }[s2]) : null)));
+    } else if (id === 'kalah') {
+      box.style.gridTemplateColumns = 'repeat(6, 15px)';
+      for (let i = 0; i < 12; i++) box.append(h('span', { style: 'width:15px;height:15px;border-radius:50%;background:#b98a58;border:2px solid #7a5230' }));
+    } else if (id === 'nim') {
+      box.style.display = 'flex'; box.style.flexDirection = 'column'; box.style.gap = '4px'; box.style.alignItems = 'center';
+      [1, 3, 5, 7].forEach((n) => { const r = h('div', { style: 'display:flex;gap:3px' }); for (let i = 0; i < n; i++) r.append(h('span', { style: 'width:8px;height:8px;border-radius:50%;background:var(--accent)' })); box.append(r); });
+    } else if (id === 'memory') {
+      box.style.gridTemplateColumns = 'repeat(4, 20px)';
+      ['', '\u25CF', '', '\u25B2', '\u25C6', '', '\u25CF', '', '', '\u25B2', '', '\u25C6'].forEach((t, i) => box.append(h('span', { style: `width:20px;height:26px;border-radius:4px;display:grid;place-items:center;font-size:12px;background:${t ? '#fff' : 'var(--p1)'};color:${['#c2453a', '#2d6fb5', '#2c8a4a'][i % 3]}` }, t)));
+    } else if (id === 'mills') {
+      box.style.display = 'block';
+      box.innerHTML = '<svg viewBox="0 0 60 60" width="60" height="60"><g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="6" width="48" height="48"/><rect x="16" y="16" width="28" height="28"/><rect x="25" y="25" width="10" height="10"/><path d="M30 6v19M30 35v19M6 30h19M35 30h19"/></g><circle cx="6" cy="6" r="4" fill="#f4efe3" stroke="#2a2420"/><circle cx="30" cy="6" r="4" fill="#f4efe3" stroke="#2a2420"/><circle cx="54" cy="6" r="4" fill="#f4efe3" stroke="#2a2420"/><circle cx="16" cy="44" r="4" fill="#2a2420"/><circle cx="54" cy="30" r="4" fill="#2a2420"/></svg>';
     } else if (id === 'bj21') {
       box.style.display = 'flex';
       [['-10deg', 'Т', 'S'], ['10deg', '10', 'H']].forEach(([rot, r, s], i) => box.append(
@@ -648,6 +668,111 @@
       btns);
   }
 
+
+  /* ---------- калах ---------- */
+  function drawKalah(ctx) {
+    const { v } = ctx;
+    const who = ctx.local ? v.turn : ctx.seat;
+    const flip = !ctx.local && ctx.seat === 1;
+    const bottom = flip ? [7, 8, 9, 10, 11, 12] : [0, 1, 2, 3, 4, 5];
+    const top = flip ? [5, 4, 3, 2, 1, 0] : [12, 11, 10, 9, 8, 7];
+    const store = (idx, who2, side) => h('div', { class: 'kl-store ' + side + (v.last === idx ? ' last' : ''), 'aria-label': 'Калах' }, h('b', null, String(v.pits[idx])), h('span', null, who2));
+    const pit = (idx) => {
+      const owner = idx < 7 ? 0 : 1, n = v.pits[idx];
+      const dots = h('div', { class: 'kl-dots' });
+      for (let i = 0; i < Math.min(n, 12); i++) dots.append(h('i', null));
+      const b = h('button', { class: 'kl-pit' + (v.last === idx ? ' last' : '') + (owner === who ? ' own' : ''), disabled: !(ctx.canMove && owner === who && n > 0), onclick: () => ctx.send({ i: idx - owner * 7 }) },
+        h('b', null, String(n)), dots);
+      return b;
+    };
+    const mine = flip ? 13 : 6, opp = flip ? 6 : 13;
+    const g = h('div', { class: 'kl-board' });
+    g.append(store(opp, ctx.local ? 'Верхний' : 'Соперник', 'l'));
+    top.forEach((i) => g.append(pit(i)));
+    g.append(store(mine, ctx.local ? 'Нижний' : 'Вы', 'r'));
+    bottom.forEach((i) => g.append(pit(i)));
+    return h('div', { class: 'board', style: 'width:min(100%,720px)' }, g);
+  }
+
+  /* ---------- ним ---------- */
+  function drawNim(ctx) {
+    const { v } = ctx;
+    const sel = ui.nim && ui.nim.h < v.heaps.length && ui.nim.n <= v.heaps[ui.nim.h] ? ui.nim : null;
+    const out = h('div', { class: 'board', style: 'width:min(100%,520px)' });
+    v.heaps.forEach((n, hi) => {
+      const row = h('div', { class: 'nim-row' }, h('span', { class: 'nim-n' }, String(n)));
+      for (let j = 0; j < n; j++) {
+        const taken = sel && sel.h === hi && j >= n - sel.n;
+        row.append(h('button', { class: 'nim-stone' + (taken ? ' sel' : ''), disabled: !ctx.canMove, 'aria-label': 'Камень ' + (j + 1), onclick: () => { ui.nim = { h: hi, n: n - j }; ctx.redraw(); } }));
+      }
+      out.append(row);
+    });
+    const go = h('button', { class: 'btn primary', disabled: !(ctx.canMove && sel), onclick: () => { const mv = ui.nim; ui.nim = null; ctx.send({ h: mv.h, n: mv.n }); } }, sel ? 'Взять ' + sel.n : 'Выберите камни');
+    out.append(h('div', { class: 'btns', style: 'justify-content:center;margin-top:14px' }, go));
+    return out;
+  }
+
+  /* ---------- память ---------- */
+  const MEM_SHAPE = ['●', '■', '▲', '◆'];
+  function drawMemory(ctx) {
+    const { v } = ctx;
+    const face = (c) => h('span', { class: 'mem-sym c' + Math.floor(c / 4) }, MEM_SHAPE[c % 4]);
+    const grid = h('div', { class: 'mem-grid' });
+    v.cards.forEach((c, i) => {
+      const open = c !== null;
+      const own = v.matched[i];
+      const hinted = v.hint && v.hint.includes(i);
+      const cls = 'mem-card' + (open ? ' open' : '') + (own !== null ? ' got p' + own : '') + (hinted ? ' hint' : '');
+      const peek = !open && v.all ? h('span', { class: 'mem-peek' }, face(v.all[i])) : null;
+      grid.append(h('button', { class: cls, disabled: !ctx.canMove || own !== null, 'aria-label': 'Карточка ' + (i + 1), onclick: () => ctx.send({ i }) }, open ? face(c) : peek));
+    });
+    return h('div', { class: 'board', style: 'width:min(100%,520px)' }, grid);
+  }
+
+  /* ---------- мельница ---------- */
+  function drawMills(ctx) {
+    const { v, game } = ctx;
+    const who = ctx.local ? v.turn : ctx.seat;
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); Object.entries(attrs || {}).forEach(([k, x]) => e.setAttribute(k, x)); return e; };
+    const pos = (i) => {
+      const r = Math.floor(i / 8), k = i % 8, lo = 25 + 50 * r, hi = 275 - 50 * r, mid = 150;
+      return [[lo, lo], [mid, lo], [hi, lo], [hi, mid], [hi, hi], [mid, hi], [lo, hi], [lo, mid]][k];
+    };
+    const moves = ctx.canMove ? game.moves(v, who) : [];
+    const sel = ui.mill !== undefined && ui.mill !== null && v.board[ui.mill] === who && !v.rem ? ui.mill : null;
+    if (ui.mill !== undefined && sel === null) ui.mill = null;
+    const remSet = new Set(moves.filter((m) => m.rem !== undefined).map((m) => m.rem));
+    const toSet = new Set(moves.filter((m) => m.to !== undefined && (m.from === undefined || m.from === sel)).map((m) => m.to));
+    const fromSet = new Set(moves.filter((m) => m.from !== undefined).map((m) => m.from));
+    const click = (i) => {
+      if (!ctx.canMove) return;
+      if (v.rem) { if (remSet.has(i)) ctx.send({ rem: i }); return; }
+      if (v.toPlace[who] > 0) { if (toSet.has(i)) ctx.send({ to: i }); return; }
+      if (v.board[i] === who && fromSet.has(i)) { ui.mill = i; ctx.redraw(); return; }
+      if (sel !== null && toSet.has(i)) { ui.mill = null; ctx.send({ from: sel, to: i }); return; }
+      ui.mill = null; ctx.redraw();
+    };
+    const svg = el('svg', { viewBox: '0 0 300 300', class: 'mill-svg', role: 'group', 'aria-label': 'Поле мельницы' });
+    [0, 1, 2].forEach((r) => { const lo = 25 + 50 * r, w = 250 - 100 * r; svg.append(el('rect', { x: lo, y: lo, width: w, height: w, class: 'mill-line', fill: 'none' })); });
+    [[150, 25, 150, 125], [150, 175, 150, 275], [25, 150, 125, 150], [175, 150, 275, 150]].forEach(([a, b, c, d]) => svg.append(el('line', { x1: a, y1: b, x2: c, y2: d, class: 'mill-line' })));
+    const last = v.last || {};
+    for (let i = 0; i < 24; i++) {
+      const [x, y] = pos(i), p = v.board[i];
+      const g = el('g', { class: 'mill-pt' + (ctx.canMove ? ' live' : ''), tabindex: ctx.canMove ? '0' : '-1', role: 'button', 'aria-label': 'Точка ' + (i + 1) });
+      g.append(el('circle', { cx: x, cy: y, r: 20, class: 'mill-hit' }));
+      if (p === null) {
+        g.append(el('circle', { cx: x, cy: y, r: toSet.has(i) ? 8 : 4.5, class: 'mill-empty' + (toSet.has(i) ? ' dest' : '') }));
+      } else {
+        g.append(el('circle', { cx: x, cy: y, r: 14, class: 'mill-piece p' + p + (sel === i ? ' sel' : '') + (remSet.has(i) ? ' rem' : '') + (last.to === i ? ' last' : '') + (fromSet.has(i) && sel === null && !v.rem && v.toPlace[who] === 0 ? ' can' : '') }));
+      }
+      g.addEventListener('click', () => click(i));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); click(i); } });
+      svg.append(g);
+    }
+    return h('div', { class: 'board', style: 'width:min(100%,480px)' }, svg);
+  }
+
   /* ---------- домино ---------- */
   const PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   function half(n) {
@@ -727,7 +852,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);

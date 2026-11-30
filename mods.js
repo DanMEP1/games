@@ -17,8 +17,8 @@
   const SEAT = { key: 'seat', label: 'Игрок', type: 'seat' };
   const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder'];
-  const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'gomoku', 'dots'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills'];
+  const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'mills', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
     if (g === 'domino') return [['cards', 'Взять 2 кости из базара'], ['none', 'Без штрафа']];
@@ -200,6 +200,57 @@
     { id: 'bus_shuffle', kind: 'action', title: 'Перемешать колоду', games: ['bus'], params: [],
       desc: 'Берётся свежая колода из 52 карт.' },
 
+    /* ----- калах ----- */
+    { id: 'kalah_set', kind: 'action', title: 'Задать число камней в ямке', games: ['kalah'],
+      params: [SEAT, num('pit', 'Ямка (1-6, слева направо у владельца)', 1, 6), num('n', 'Камней', 0, 30)],
+      desc: 'Если после этого у одного из игроков не осталось камней в ямках, партия заканчивается по правилам.' },
+    { id: 'kalah_gift', kind: 'action', title: 'Добавить камни в калах', games: ['kalah'], params: [SEAT, num('n', 'Сколько камней', 1, 20)],
+      desc: 'Камни сразу попадают в калах игрока.' },
+    { id: 'kalah_swap', kind: 'action', title: 'Поменять камни местами', games: ['kalah'], params: [],
+      desc: 'Игроки обмениваются содержимым ямок и калахов.' },
+    { id: 'kalah_nocapture', kind: 'action', title: 'Включить или выключить захваты', games: ['kalah'], params: [],
+      desc: 'Переключает правило: забирать камни из ямки напротив можно или нельзя.' },
+    { id: 'play_kalah', kind: 'action', title: 'Сходить за игрока', games: ['kalah'], params: [SEAT, num('pit', 'Ямка (1-6)', 1, 6)],
+      desc: 'Игрок делает ход из выбранной ямки, если в ней есть камни.' },
+
+    /* ----- ним ----- */
+    { id: 'nim_add', kind: 'action', title: 'Добавить камни в кучу', games: ['nim'], params: [num('heap', 'Куча (1-8)', 1, 8), num('n', 'Сколько камней', 1, 15)],
+      desc: 'Куча должна существовать.' },
+    { id: 'nim_take', kind: 'action', title: 'Убрать камни из кучи', games: ['nim'], params: [num('heap', 'Куча (1-8)', 1, 8), num('n', 'Сколько камней', 1, 15)],
+      desc: 'Если всё закончилось, выигрывает тот, кто ходил последним.' },
+    { id: 'nim_heap', kind: 'action', title: 'Добавить новую кучу', games: ['nim'], params: [num('n', 'Камней в куче', 1, 15)],
+      desc: 'Всего может быть не больше 8 куч.' },
+    { id: 'nim_reset', kind: 'action', title: 'Начать заново: кучи 1, 3, 5, 7', games: ['nim'], params: [], desc: 'Счёт и очередь сохраняются.' },
+    { id: 'nim_limit', kind: 'persistent', title: 'Ограничить число камней за ход', games: ['nim'], params: [SEAT, num('max', 'Не больше', 1, 6)],
+      desc: 'Игрок может брать за ход не больше указанного числа камней.' },
+    { id: 'play_nim', kind: 'action', title: 'Сходить за игрока', games: ['nim'], params: [SEAT, num('heap', 'Куча (1-8)', 1, 8), num('n', 'Сколько взять', 1, 15)],
+      desc: 'Ход выполняется по обычным правилам.' },
+
+    /* ----- память ----- */
+    { id: 'mem_peek', kind: 'persistent', title: 'Показать игроку все карточки', games: ['memory'], params: [SEAT],
+      desc: 'Игрок видит бледные подсказки на всех закрытых карточках.' },
+    { id: 'mem_hint', kind: 'action', title: 'Подсказка: подсветить пару', games: ['memory'], params: [SEAT],
+      desc: 'Игроку подсвечиваются две карточки одной пары. Подсказка исчезнет после его ближайшей карточки.' },
+    { id: 'mem_match', kind: 'action', title: 'Отдать игроку случайную пару', games: ['memory'], params: [SEAT],
+      desc: 'Одна пара из ещё не открытых достаётся игроку и приносит ему очко.' },
+    { id: 'mem_shuffle', kind: 'action', title: 'Перемешать закрытые карточки', games: ['memory'], params: [],
+      desc: 'Закрытые карточки меняются местами, и всё запомненное теряет смысл.' },
+    { id: 'mem_hide', kind: 'action', title: 'Закрыть открытые карточки', games: ['memory'], params: [],
+      desc: 'Закрывает карточки, которые сейчас лежат лицом вверх (не собранные пары).' },
+    { id: 'play_mem', kind: 'action', title: 'Открыть карточку за игрока', games: ['memory'], params: [SEAT, num('card', 'Номер карточки (1-24, слева направо, сверху вниз)', 1, 24)],
+      desc: 'Игрок открывает выбранную карточку, если сейчас его ход.' },
+
+    /* ----- мельница ----- */
+    { id: 'mills_remove', kind: 'action', title: 'Снять случайную фигуру', games: ['mills'], params: [SEAT],
+      desc: 'С поля исчезает одна фигура игрока (по возможности не из мельницы).' },
+    { id: 'mills_gift', kind: 'action', title: 'Выдать игроку фигуру', games: ['mills'], params: [SEAT],
+      desc: 'Во время расстановки игрок получает лишнюю фигуру. Позже фигура ставится на случайную пустую точку.' },
+    { id: 'mills_set', kind: 'action', title: 'Поставить или убрать фигуру', games: ['mills'],
+      params: [num('pt', 'Точка (1-24: внешний квадрат 1-8, средний 9-16, внутренний 17-24)', 1, 24), sel('v', 'Что поставить', [['0', 'Светлую'], ['1', 'Тёмную'], ['x', 'Убрать']])],
+      desc: 'Точки идут по часовой стрелке от верхнего левого угла каждого квадрата.' },
+    { id: 'mills_fly', kind: 'action', title: 'Разрешить прыжки обоим игрокам', games: ['mills'], params: [],
+      desc: 'Переключает: фигуры прыгают на любую пустую точку, а не только на соседнюю.' },
+
     /* ----- домино ----- */
     { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
       desc: 'Игрок видит все кости соперника.' },
@@ -286,6 +337,7 @@
         const x = s.board[m.from[0]] && s.board[m.from[0]][m.from[1]];
         if (x && x.toUpperCase() === mod.params.piece) return 'Администратор запретил вам ходить этой фигурой';
       }
+      if (mod.id === 'nim_limit' && gameId === 'nim' && mod.params.seat === p && m && Number.isInteger(m.n) && m.n > mod.params.max) return 'Администратор разрешил брать не больше ' + mod.params.max;
       if (mod.id === 'dk_limit' && gameId === 'durak' && m && m.attack && s.table.length >= mod.params.n) return 'Лимит карт на столе: ' + mod.params.n;
       if (mod.id === 'gm_radius' && gameId === 'gomoku' && m && Number.isInteger(m.r) && Number.isInteger(m.c)) {
         let any = false, close = false;
@@ -387,6 +439,30 @@
       const safe = edges.filter((e) => !adj(e).some(([r, c]) => sides(r, c) === 2));
       return pick(safe.length ? safe : edges);
     }
+    if (gameId === 'kalah') {
+      const opts = [0, 1, 2, 3, 4, 5].filter((i) => s.pits[p * 7 + i] > 0);
+      if (!opts.length) return null;
+      const extra = opts.filter((i) => ((i + s.pits[p * 7 + i]) % 13) === 6);
+      return { i: pick(extra.length ? extra : opts) };
+    }
+    if (gameId === 'nim') {
+      const hs = s.heaps.map((x, i) => [x, i]).filter((a) => a[0] > 0);
+      if (!hs.length) return null;
+      const x = s.heaps.reduce((a, b) => a ^ b, 0);
+      if (x) for (const [n, h] of hs) if ((n ^ x) < n) return { h, n: n - (n ^ x) };
+      const [n, h] = pick(hs);
+      return { h, n: 1 + Math.floor(Math.random() * n) };
+    }
+    if (gameId === 'memory') {
+      const free = []; for (let i = 0; i < s.cards.length; i++) if (s.matched[i] === null && !(s.open.length === 1 && s.open[0] === i)) free.push(i);
+      return free.length ? { i: pick(free) } : null;
+    }
+    if (gameId === 'mills') {
+      const mv = g.moves(s, p);
+      if (!mv.length) return null;
+      const good = mv.filter((x) => { if (x.rem !== undefined) return true; const t = JSON.parse(JSON.stringify(s)); t.turn = p; g.move(t, p, x); return t.rem && !t.over; });
+      return pick(good.length ? good : mv);
+    }
     if (gameId === 'bus') {
       const run = s.runs[p], st = run.length;
       if (st === 0) return { a: Math.random() < 0.5 ? 'red' : 'black' };
@@ -456,6 +532,10 @@
     else if (gameId === 'dots') { v.h = nulls(6, 5); v.v = nulls(5, 6); v.boxes = nulls(5, 5); v.last = null; }
     else if (gameId === 'rps') { v.history = []; v.mine = null; v.oppPicked = false; v.score = [0, 0]; }
     else if (gameId === 'bulls') { v.mySecret = null; v.myGuesses = []; v.oppGuesses = []; v.hints = []; }
+    else if (gameId === 'kalah') { v.pits = Array(14).fill(0); v.last = null; }
+    else if (gameId === 'nim') { v.heaps = v.heaps.map(() => 0); v.last = null; }
+    else if (gameId === 'memory') { v.cards = v.cards.map(() => null); v.matched = v.matched.map(() => null); v.open = []; v.hint = null; v.all = null; }
+    else if (gameId === 'mills') { v.board = Array(24).fill(null); v.last = null; }
     else if (gameId === 'bus') { v.run = []; v.oppRun = []; v.last = null; v.oppLast = null; v.hint = null; }
     else if (gameId === 'ladder') { v.myChain = []; v.oppLen = 0; v.oppChain = null; v.start = '???'; v.target = '???'; v.hint = null; }
     else if (gameId === 'domino') { v.hand = v.hand.map(() => [-1, -1]); v.chain = []; v.oppHand = null; }
@@ -489,6 +569,7 @@
   M.view = (gameId, s, p, mods, opts) => {
     const god = !!(opts && opts.god);
     const v = JSON.parse(JSON.stringify(G[gameId].view(s, p)));
+    if (gameId === 'memory') v.hint = s.hints[p];
     if (god) {
       if (gameId === 'bs') v.oppFleet = fleetGrid(s.fleets[1 - p]);
       if (gameId === 'durak') v.oppHand = s.hands[1 - p].map((c) => ({ r: c.r, s: c.s }));
@@ -497,6 +578,7 @@
       if (gameId === 'bulls') v.oppSecret = s.secrets[1 - p];
       if (gameId === 'rps') v.oppPick = s.picks[1 - p];
       if (gameId === 'ladder') v.oppChain = s.chains[1 - p].slice();
+      if (gameId === 'memory') v.all = s.cards.slice();
     }
     // Игрок сам спрятал карты от учителя: скрываем на стороне хозяина, как и при blind.
     if (opts && opts.hide && opts.hide[p] && !god) { blind(gameId, v); v.selfHidden = true; }
@@ -510,6 +592,7 @@
       else if (mod.id === 'dom_peek' && gameId === 'domino' && seat === p) v.oppHand = s.hands[1 - p].map((x) => x.slice());
       else if (mod.id === 'bulls_reveal' && gameId === 'bulls' && seat === p) v.oppSecret = s.secrets[1 - p];
       else if (mod.id === 'bus_peek' && gameId === 'bus' && seat === p) v.next = s.deck.length ? { r: s.deck[s.deck.length - 1].r, s: s.deck[s.deck.length - 1].s } : null;
+      else if (mod.id === 'mem_peek' && gameId === 'memory' && seat === p) v.all = s.cards.slice();
       else if (mod.id === 'ladder_reveal' && gameId === 'ladder' && seat === p) v.oppChain = s.chains[1 - p].slice();
       else if (mod.id === 'rps_reveal' && gameId === 'rps' && seat === p) v.oppPick = s.picks[1 - p];
     }
@@ -712,6 +795,62 @@
         s.hints[a.seat].push({ pos, digit: s.secrets[1 - a.seat][pos] });
         return null;
       }
+      case 'kalah_set': { s.pits[a.seat * 7 + a.pit - 1] = a.n; s.last = null; G.kalah.settle(s); return null; }
+      case 'kalah_gift': { s.pits[a.seat * 7 + 6] += a.n; G.kalah.settle(s); return null; }
+      case 'kalah_swap': {
+        for (let i = 0; i < 7; i++) { const t = s.pits[i]; s.pits[i] = s.pits[i + 7]; s.pits[i + 7] = t; }
+        s.last = null; G.kalah.settle(s); return null;
+      }
+      case 'kalah_nocapture': s.noCapture = !s.noCapture; return null;
+      case 'play_kalah': return playAs('kalah', s, a.seat, { i: a.pit - 1 });
+      case 'nim_add': { if (a.heap > s.heaps.length) return 'Такой кучи нет'; s.heaps[a.heap - 1] += a.n; return null; }
+      case 'nim_take': {
+        if (a.heap > s.heaps.length) return 'Такой кучи нет';
+        s.heaps[a.heap - 1] = Math.max(0, s.heaps[a.heap - 1] - a.n); G.nim.settle(s); return null;
+      }
+      case 'nim_heap': { if (s.heaps.length >= 8) return 'Уже 8 куч'; s.heaps.push(a.n); return null; }
+      case 'nim_reset': s.heaps = [1, 3, 5, 7]; s.last = null; s.over = false; s.winner = null; return null;
+      case 'play_nim': return playAs('nim', s, a.seat, { h: a.heap - 1, n: a.n });
+      case 'mem_hint': {
+        if (s.over) return 'Партия окончена';
+        const by = {};
+        s.cards.forEach((c, i) => { if (s.matched[i] === null && !s.open.includes(i)) (by[c] = by[c] || []).push(i); });
+        const pairs = Object.values(by).filter((x) => x.length === 2);
+        if (!pairs.length) return 'Подходящих пар нет';
+        s.hints[a.seat] = pairs[Math.floor(Math.random() * pairs.length)]; return null;
+      }
+      case 'mem_match': {
+        if (s.over) return 'Партия окончена';
+        const by = {};
+        s.cards.forEach((c, i) => { if (s.matched[i] === null) (by[c] = by[c] || []).push(i); });
+        const pairs = Object.values(by).filter((x) => x.length === 2);
+        if (!pairs.length) return 'Пар не осталось';
+        const pr = pairs[Math.floor(Math.random() * pairs.length)];
+        s.matched[pr[0]] = s.matched[pr[1]] = a.seat; s.score[a.seat]++; s.open = []; G.memory.settle(s); return null;
+      }
+      case 'mem_shuffle': {
+        const idx = []; s.cards.forEach((c, i) => { if (s.matched[i] === null) idx.push(i); });
+        const vals = idx.map((i) => s.cards[i]);
+        for (let i = vals.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [vals[i], vals[j]] = [vals[j], vals[i]]; }
+        idx.forEach((i, k) => { s.cards[i] = vals[k]; }); s.open = []; s.hints = [null, null]; return null;
+      }
+      case 'mem_hide': s.open = []; return null;
+      case 'play_mem': return playAs('memory', s, a.seat, { i: a.card - 1 });
+      case 'mills_remove': {
+        const pts = []; for (let i = 0; i < 24; i++) if (s.board[i] === a.seat) pts.push(i);
+        if (!pts.length) return 'У игрока нет фигур на поле';
+        const free = pts.filter((i) => !G.mills.inMill(s.board, i));
+        const list = free.length ? free : pts;
+        s.board[list[Math.floor(Math.random() * list.length)]] = null; s.last = null; s.rem = false; G.mills.settle(s); return null;
+      }
+      case 'mills_gift': {
+        if (s.toPlace[a.seat] > 0) { s.toPlace[a.seat]++; return null; }
+        const e = []; for (let i = 0; i < 24; i++) if (s.board[i] === null) e.push(i);
+        if (!e.length) return 'Свободных точек нет';
+        s.board[e[Math.floor(Math.random() * e.length)]] = a.seat; s.last = null; G.mills.settle(s); return null;
+      }
+      case 'mills_set': { s.board[a.pt - 1] = a.v === 'x' ? null : Number(a.v); s.last = null; s.rem = false; G.mills.settle(s); return null; }
+      case 'mills_fly': s.flyAll = !s.flyAll; return null;
       case 'bus_hint': {
         if (s.over) return 'Партия окончена';
         const c = s.deck[s.deck.length - 1];

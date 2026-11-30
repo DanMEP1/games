@@ -1109,7 +1109,173 @@ const handIdx = (hand, ref) => {
     },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus'];
+  /* ---------- Калах ---------- */
+  /* pits[0..5] ямки первого, pits[6] его калах, pits[7..12] ямки второго, pits[13] его калах */
+  function klSettle(s) {
+    const a = s.pits.slice(0, 6).reduce((x, y) => x + y, 0), b = s.pits.slice(7, 13).reduce((x, y) => x + y, 0);
+    if (a && b) { s.over = false; s.winner = null; return; }
+    for (let i = 0; i < 6; i++) { s.pits[6] += s.pits[i]; s.pits[i] = 0; s.pits[13] += s.pits[7 + i]; s.pits[7 + i] = 0; }
+    s.over = true; s.winner = s.pits[6] > s.pits[13] ? 0 : s.pits[6] < s.pits[13] ? 1 : -1;
+  }
+  G.kalah = {
+    id: 'kalah',
+    title: 'Калах',
+    blurb: 'Древняя игра с камешками и ямками.',
+    rules: 'У каждого шесть ямок и свой калах (большая ямка справа). Выберите свою ямку: все камни из неё раскладываются по одному против часовой стрелки, включая ваш калах, но без калаха соперника. Если последний камень лёг в ваш калах, ходите ещё раз. Если последний камень лёг в вашу пустую ямку, а напротив есть камни, вы забираете их себе вместе с этим камнем. Когда у одного из игроков пустеют все ямки, оставшиеся камни соперника идут в его калах. Побеждает тот, у кого больше камней в калахе.',
+    seatLabels: ['Нижний (первый)', 'Верхний (второй)'],
+    settle: klSettle,
+    init() { return { pits: [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0], turn: 0, over: false, winner: null, last: null, noCapture: false }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      const i = m && m.i;
+      if (!Number.isInteger(i) || i < 0 || i > 5) return 'Неверный ход';
+      const st = s.pits;
+      let idx = p * 7 + i, n = st[idx];
+      if (!n) return 'В этой ямке пусто';
+      st[idx] = 0;
+      const skip = (1 - p) * 7 + 6;
+      while (n > 0) { idx = (idx + 1) % 14; if (idx === skip) continue; st[idx]++; n--; }
+      s.last = idx;
+      let again = idx === p * 7 + 6;
+      if (!again && idx >= p * 7 && idx < p * 7 + 6 && st[idx] === 1 && st[12 - idx] > 0 && !s.noCapture) {
+        st[p * 7 + 6] += st[12 - idx] + 1; st[12 - idx] = 0; st[idx] = 0;
+      }
+      klSettle(s);
+      if (!s.over && !again) s.turn = 1 - p;
+      return null;
+    },
+    view(s) { return { pits: s.pits.slice(), turn: s.turn, over: s.over, winner: s.winner, last: s.last, noCapture: s.noCapture }; },
+  };
+
+  /* ---------- Ним ---------- */
+  G.nim = {
+    id: 'nim',
+    title: 'Ним',
+    blurb: 'Забери последний камень из куч.',
+    rules: 'Перед вами несколько куч камней. За ход нужно взять любое число камней, но только из одной кучи. Кто возьмёт последний камень, тот побеждает. Нажмите на камень: выберутся он и все камни правее него в этой куче, затем нажмите «Взять». Подсказка: у игры есть выигрышная стратегия, и первому игроку она нужна.',
+    seatLabels: null,
+    settle(s) { if (s.heaps.every((x) => x === 0) && !s.over) { s.over = true; s.winner = 1 - s.turn; } },
+    init() { return { heaps: [1, 3, 5, 7], turn: 0, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !Number.isInteger(m.h) || !Number.isInteger(m.n)) return 'Неверный ход';
+      if (m.h < 0 || m.h >= s.heaps.length) return 'Такой кучи нет';
+      if (m.n < 1 || m.n > s.heaps[m.h]) return 'Нужно взять от 1 до ' + s.heaps[m.h];
+      s.heaps[m.h] -= m.n;
+      s.last = { h: m.h, n: m.n, p };
+      if (s.heaps.every((x) => x === 0)) { s.over = true; s.winner = p; } else s.turn = 1 - p;
+      return null;
+    },
+    view(s) { return { heaps: s.heaps.slice(), turn: s.turn, over: s.over, winner: s.winner, last: s.last }; },
+  };
+
+  /* ---------- Память ---------- */
+  const MEM_N = 24;
+  const memDone = (s) => s.matched.every((x) => x !== null);
+  G.memory = {
+    id: 'memory',
+    title: 'Память',
+    blurb: 'Найдите больше пар одинаковых карточек.',
+    rules: 'На столе 24 закрытые карточки, это 12 пар. За ход откройте две карточки. Если они одинаковые, пара ваша, и вы ходите ещё раз. Если разные, они остаются открытыми, пока соперник не начнёт свой ход, затем закрываются. Побеждает тот, кто собрал больше пар.',
+    seatLabels: null,
+    settle(s) { if (memDone(s) && !s.over) { s.over = true; s.winner = s.score[0] > s.score[1] ? 0 : s.score[0] < s.score[1] ? 1 : -1; } },
+    init() {
+      const cards = []; for (let i = 0; i < 12; i++) cards.push(i, i);
+      return { cards: shuffle(cards), matched: Array(MEM_N).fill(null), open: [], score: [0, 0], hints: [null, null], turn: 0, over: false, winner: null };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      const i = m && m.i;
+      if (!Number.isInteger(i) || i < 0 || i >= MEM_N) return 'Неверный ход';
+      if (s.matched[i] !== null) return 'Эта пара уже собрана';
+      if (s.open.length === 2) s.open = [];
+      if (s.open.includes(i)) return 'Эта карточка уже открыта';
+      s.open.push(i);
+      s.hints[p] = null;
+      if (s.open.length === 2) {
+        const [a, b] = s.open;
+        if (s.cards[a] === s.cards[b]) { s.matched[a] = s.matched[b] = p; s.score[p]++; s.open = []; G.memory.settle(s); }
+        else s.turn = 1 - p;
+      }
+      return null;
+    },
+    view(s) {
+      const shown = (i) => s.matched[i] !== null || s.open.includes(i);
+      return { cards: s.cards.map((c, i) => (shown(i) ? c : null)), matched: s.matched.slice(), open: s.open.slice(), score: s.score.slice(), turn: s.turn, over: s.over, winner: s.winner };
+    },
+  };
+
+  /* ---------- Мельница ---------- */
+  const ML_ADJ = (() => {
+    const a = Array.from({ length: 24 }, () => []);
+    const link = (x, y) => { a[x].push(y); a[y].push(x); };
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k++) link(r * 8 + k, r * 8 + (k + 1) % 8);
+    for (let k = 1; k < 8; k += 2) { link(k, 8 + k); link(8 + k, 16 + k); }
+    return a;
+  })();
+  const ML_MILLS = (() => {
+    const m = [];
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k += 2) m.push([r * 8 + k, r * 8 + (k + 1) % 8, r * 8 + (k + 2) % 8]);
+    for (let k = 1; k < 8; k += 2) m.push([k, 8 + k, 16 + k]);
+    return m;
+  })();
+  const mlInMill = (b, pt) => ML_MILLS.some((m) => m.includes(pt) && m.every((q) => b[q] === b[pt]));
+  const mlCount = (s, p) => s.board.filter((x) => x === p).length;
+  const mlTotal = (s, p) => mlCount(s, p) + s.toPlace[p];
+  function mlMoves(s, p) {
+    const out = [];
+    if (s.rem) {
+      const opp = 1 - p, pts = [];
+      for (let i = 0; i < 24; i++) if (s.board[i] === opp) pts.push(i);
+      const free = pts.filter((i) => !mlInMill(s.board, i));
+      for (const i of (free.length ? free : pts)) out.push({ rem: i });
+      return out;
+    }
+    if (s.toPlace[p] > 0) { for (let i = 0; i < 24; i++) if (s.board[i] === null) out.push({ to: i }); return out; }
+    const fly = s.flyAll || mlCount(s, p) === 3;
+    for (let i = 0; i < 24; i++) {
+      if (s.board[i] !== p) continue;
+      for (let j = 0; j < 24; j++) if (s.board[j] === null && (fly || ML_ADJ[i].includes(j))) out.push({ from: i, to: j });
+    }
+    return out;
+  }
+  /* Итог: меньше трёх фигур или нет ходов у того, чья очередь */
+  function mlSettle(s) {
+    s.over = false; s.winner = null;
+    for (const p of [0, 1]) if (mlTotal(s, p) < 3) { s.over = true; s.winner = 1 - p; return; }
+    if (!mlMoves(s, s.turn).length) { s.over = true; s.winner = 1 - s.turn; }
+  }
+  G.mills = {
+    id: 'mills',
+    title: 'Мельница',
+    blurb: 'Стройте тройки в ряд и снимайте фигуры соперника.',
+    rules: 'У каждого по 9 фигур. Сначала фигуры по очереди расставляются на пустые точки, потом двигаются по линиям на соседнюю пустую точку. Тройка своих фигур в ряд по линии называется мельницей: сразу снимите любую фигуру соперника (не из его мельницы, если есть другие). Когда у игрока остаётся три фигуры, он может «прыгать» на любую пустую точку. Проигрывает тот, у кого осталось меньше трёх фигур или нет ходов.',
+    seatLabels: ['Светлые', 'Тёмные'],
+    adj: ML_ADJ, mills: ML_MILLS, moves: mlMoves, settle: mlSettle, inMill: mlInMill,
+    init() { return { board: Array(24).fill(null), toPlace: [9, 9], turn: 0, rem: false, flyAll: false, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m) return 'Неверный ход';
+      const ok = mlMoves(s, p).some((x) => x.rem === m.rem && x.to === m.to && x.from === m.from);
+      if (!ok) return s.rem ? 'Снимите фигуру соперника' : 'Так ходить нельзя';
+      if (s.rem) {
+        s.board[m.rem] = null; s.rem = false; s.last = { rem: m.rem };
+        s.turn = 1 - p; mlSettle(s); return null;
+      }
+      if (m.from !== undefined) s.board[m.from] = null; else s.toPlace[p]--;
+      s.board[m.to] = p; s.last = { from: m.from === undefined ? null : m.from, to: m.to };
+      if (mlInMill(s.board, m.to)) { s.rem = true; if (!mlMoves(s, p).length) s.rem = false; else return null; }
+      s.turn = 1 - p; mlSettle(s);
+      return null;
+    },
+    view(s) { return { board: s.board.slice(), toPlace: s.toPlace.slice(), turn: s.turn, rem: s.rem, flyAll: s.flyAll, over: s.over, winner: s.winner, last: s.last }; },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);
