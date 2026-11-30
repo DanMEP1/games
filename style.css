@@ -321,11 +321,14 @@ button.dom.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px #fff; }
 .chs .cell.dest::after { content: ""; width: 28%; height: 28%; border-radius: 50%; background: rgba(0,0,0,.3); }
 .chs .cell.cap { box-shadow: inset 0 0 0 4px rgba(190,40,40,.75); }
 .chs .cell.chk-check { background: radial-gradient(circle, #e04545 0, #e04545 45%, transparent 75%), #ecdcb8; }
-.cp { font-size: clamp(1.4rem, 7.5vw, 2.8rem); line-height: 1; }
-.cp.p0 { color: #fbf7ec; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 0 #000; }
-.cp.p1 { color: #1d1a18; text-shadow: 0 0 1px rgba(255,255,255,.5); }
+.cp { width: 86%; height: 86%; display: block; stroke-linejoin: round; stroke-width: 1.4; }
+.cp.p0 { fill: #fbf7ec; stroke: #2a2420; }
+.cp.p1 { fill: #2f2a27; stroke: #0d0b0a; }
+.cp.p0 .cut { stroke: #2a2420; fill: none; } .cp.p1 .cut { stroke: #e9e2d2; fill: none; }
+.cp.p0 .eye { fill: #2a2420; stroke: none; } .cp.p1 .eye { fill: #e9e2d2; stroke: none; }
 .promo { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 12px; flex-wrap: wrap; font-weight: 600; }
-.cp-btn { font-size: 2rem; line-height: 1; padding: 4px 12px; background: #b58863; }
+.cp-btn { width: 56px; height: 56px; padding: 4px; background: #b58863; display: grid; place-items: center; }
+.cp-btn .cp { width: 100%; height: 100%; }
 
 /* угадай карту */
 .bus-h { font: 700 1.1rem var(--font-display); margin-bottom: 8px; text-align: center; }

@@ -125,8 +125,8 @@
       pat.forEach((row) => [...row].forEach((c) => box.append(h('span', { style: `width:18px;height:18px;border-radius:0;background:var(--felt);display:grid;place-items:center` }, c === '.' ? '' : dot(c === 'a' ? '#15171c' : '#f2f2ee', 13)))));
     } else if (id === 'chess') {
       box.style.gridTemplateColumns = 'repeat(6, 15px)';
-      const pat = ['♜♞♝♛♚♟', '......', '.♟..♙.', '..♘...', '......', '♖.♗♕♔♙'];
-      pat.forEach((row, r) => [...row].forEach((c, cc) => box.append(h('span', { style: `width:15px;height:15px;border-radius:0;background:${(r + cc) % 2 ? '#b98a58' : '#e9d4ac'};display:grid;place-items:center;font-size:12px;line-height:1;color:${r < 3 && '♜♞♝♛♚♟'.includes(c) ? '#2a2420' : '#fff'};text-shadow:0 0 2px #000` }, c === '.' ? '' : c.replace(/[♙♖♘♗♕♔]/, (z) => '♟♜♞♝♛♚'['♙♖♘♗♕♔'.indexOf(z)]) + '\uFE0E'))));
+      const pat = ['rnbqkp', '......', '.p..P.', '..N...', '......', 'R.BQKP'];
+      pat.forEach((row, r) => [...row].forEach((c, cc) => box.append(h('span', { style: `width:15px;height:15px;border-radius:0;background:${(r + cc) % 2 ? '#b98a58' : '#e9d4ac'};display:grid;place-items:center` }, c === '.' ? null : chPiece(c)))));
     } else if (id === 'checkers') {
       box.style.gridTemplateColumns = 'repeat(6, 15px)';
       const pat = '.b.b.b|b.b.b.|......|......|.w.w.w|w.w.w.'.split('|');
@@ -542,9 +542,26 @@
 
 
   /* ---------- шахматы ---------- */
-  const CH_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
   const chOwner = (x) => (x === null ? null : x === x.toUpperCase() ? 0 : 1);
-  const chGlyph = (x) => CH_GLYPH[x.toUpperCase()] + '︎';
+  /* Фигуры нарисованы SVG, а не символами Юникода: символ пешки на многих системах превращается в цветной эмодзи. */
+  const CH_PATHS = {
+    P: ['M22.5 17c-3.6 0-6 2.7-6 5.8 0 1.8.9 3.2 2.1 4.2-3 1.2-5.1 4.2-5.1 8h18c0-3.8-2.1-6.800-5.100-8 1.200-1 2.100-2.400 2.100-4.200 0-3.100-2.400-5.800-6-5.800z', 'M9.500 39h26v-3h-26z'],
+    R: ['M10 38h25v-4l-3-3V19l3-3v-6h-5v3h-4v-3h-6v3h-4v-3h-5v6l3 3v12l-3 3z', 'M8.500 39.500h28v-2h-28z'],
+    N: ['M10 38c0-9 3-13 7-17-3 0-5 1.500-7 5l-3-3c2-4 5-7 9-9l1-5 4 3c10 1 17 8 17 26z'],
+    B: ['M22.500 5c-3 3-6.500 6-6.500 11 0 3 2 5 4 6-1 2-5 4-6 8 0 2 1 3 2 4h13c1-1 2-2 2-4-1-4-5-6-6-8 2-1 4-3 4-6 0-5-3.500-8-6.500-11z', 'M9.500 39h26v-3h-26z'],
+    Q: ['M8 13l5 18h19l5-18-7 9-2-11-5 11-5-11-2 11z', 'M11 31h23v5H11z', 'M9 39.500h27v-3H9z'],
+    K: ['M21 3h3v4h4v3h-4v4h-3v-4h-4V7h4z', 'M22.500 15c-6.500 0-12 3.500-12 10.500 0 3.500 2 6 4.500 7v5h15v-5c2.500-1 4.500-3.500 4.500-7 0-7-5.500-10.500-12-10.500z', 'M9.500 39.500h26v-2.500h-26z'],
+  };
+  function chPiece(x) {
+    const NS = 'http://www.w3.org/2000/svg', t = x.toUpperCase(), white = chOwner(x) === 0;
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 45 45'); s.setAttribute('class', 'cp ' + (white ? 'p0' : 'p1')); s.setAttribute('aria-hidden', 'true');
+    CH_PATHS[t].forEach((d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); });
+    if (t === 'N') { const e = document.createElementNS(NS, 'circle'); e.setAttribute('cx', '19'); e.setAttribute('cy', '15'); e.setAttribute('r', '1.600'); e.setAttribute('class', 'eye'); s.append(e); }
+    if (t === 'B') { const l = document.createElementNS(NS, 'path'); l.setAttribute('d', 'M22.500 11v7M19.500 14.500h6'); l.setAttribute('class', 'cut'); s.append(l); }
+    if (t === 'Q') [8, 15.500, 22.500, 29.500, 37].forEach((cx, i) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', cx); c.setAttribute('cy', i % 2 ? 10 : 12.500); c.setAttribute('r', '2.200'); s.append(c); });
+    return s;
+  }
   function drawChess(ctx) {
     const { v, game } = ctx;
     const who = ctx.local ? v.turn : ctx.seat;
@@ -583,12 +600,12 @@
       else if (starts.has(k) && !sel) cls += ' can';
       if (k === kingAt) cls += ' chk-check';
       grid.append(h('button', { class: cls, disabled: !ctx.canMove, onclick: () => click(r, c), 'aria-label': 'Ряд ' + (8 - r) + ', колонка ' + 'abcdefgh'[c] },
-        x === null ? null : h('span', { class: 'cp p' + chOwner(x) }, chGlyph(x))));
+        x === null ? null : chPiece(x)));
     }
     const out = h('div', { class: 'board' }, grid);
     if (promo) {
       const bar = h('div', { class: 'promo' }, h('span', null, 'Превратить пешку в:'));
-      ['Q', 'R', 'B', 'N'].forEach((q) => bar.append(h('button', { class: 'btn cp-btn p' + who, onclick: () => { const mv = ui.promo; ui.promo = null; ui.sel = null; ctx.send({ from: mv.from, to: mv.to, promo: q }); } }, chGlyph(q))));
+      ['Q', 'R', 'B', 'N'].forEach((q) => bar.append(h('button', { class: 'btn cp-btn', onclick: () => { const mv = ui.promo; ui.promo = null; ui.sel = null; ctx.send({ from: mv.from, to: mv.to, promo: q }); } }, chPiece(who === 0 ? q : q.toLowerCase()))));
       out.append(bar);
     }
     return out;
