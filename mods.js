@@ -17,7 +17,7 @@
   const SEAT = { key: 'seat', label: 'Игрок', type: 'seat' };
   const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom'];
   const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'mills', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
@@ -278,6 +278,20 @@
       params: [sel('letter', 'Буква', 'абвгдежзийклмнопрстуфхцчшщъыьэюя'.split('').map((x) => [x, x.toUpperCase()]))],
       desc: 'Игрок называет эту букву, если слово уже загадано.' },
 
+    /* ----- тик так бумм ----- */
+    { id: 'boom_minlen', kind: 'persistent', title: 'Слова не короче N букв', games: ['boom'], params: [num('n', 'Минимальная длина', 3, 6)],
+      desc: 'Короткие слова не принимаются.' },
+    { id: 'boom_syl', kind: 'action', title: 'Задать свой слог', games: ['boom'], params: [{ key: 'text', label: 'Слог (2-3 буквы)', type: 'text', max: 3 }],
+      desc: 'Бомба получает именно этот слог. Если подходящих слов нет в словаре, слог лучше не задавать.' },
+    { id: 'boom_new', kind: 'action', title: 'Сменить слог', games: ['boom'], params: [],
+      desc: 'Слог на бомбе заменяется случайным другим.' },
+    { id: 'boom_life', kind: 'action', title: 'Выдать жизнь игроку', games: ['boom'], params: [SEAT],
+      desc: 'У игрока становится на одну жизнь больше (не больше пяти).' },
+    { id: 'boom_hit', kind: 'action', title: 'Взорвать бомбу у игрока', games: ['boom'], params: [SEAT],
+      desc: 'Игрок теряет одну жизнь, слог меняется. Если жизней не осталось, игрок проигрывает.' },
+    { id: 'play_boom', kind: 'action', title: 'Назвать слово за игрока', games: ['boom'], params: [SEAT, { key: 'text', label: 'Слово', type: 'text', max: 6 }],
+      desc: 'Слово засчитывается так, будто его назвал сам игрок, если оно подходит.' },
+
     /* ----- домино ----- */
     { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
       desc: 'Игрок видит все кости соперника.' },
@@ -355,6 +369,7 @@
   M.guard = (gameId, s, p, m, mods) => {
     for (const mod of mods) {
       if (mod.id === 'pause') return 'Игра на паузе';
+      if (mod.id === 'boom_minlen' && gameId === 'boom' && m && m.word !== undefined && bmLen(m.word) < mod.params.n) return 'Нужно слово не короче ' + mod.params.n + ' букв';
       if (mod.id === 'freeze' && mod.params.seat === p) return 'Администратор запретил вам ходить';
       if (mod.id === 'c4_block' && gameId === 'c4' && m && m.c === mod.params.col - 1) return 'Этот столбец заблокирован';
       if (mod.id === 'rev_corners' && gameId === 'reversi' && m && (m.r === 0 || m.r === 7) && (m.c === 0 || m.c === 7)) {
@@ -425,8 +440,10 @@
   };
 
   /* Ход за игрока, у которого вышло время: простая стратегия, не всегда лучшая. */
+  const bmLen = (w) => String(w || '').trim().length;
   M.autoMove = (gameId, s, seat) => {
     if (s.over) return null;
+    if (gameId === 'boom') return (seat === undefined ? s.turn : seat) === s.turn ? { pass: true } : null;
     const g = G[gameId], p = seat === undefined ? s.turn : seat;
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     if (gameId === 'ttt') { const e = []; s.board.forEach((x, i) => { if (x === null) e.push({ i }); }); return e.length ? pick(e) : null; }
@@ -705,7 +722,8 @@
     switch (id) {
       case 'auto_play': {
         if (s.over) return 'Партия окончена';
-        const mv = M.autoMove(gameId, s, a.seat);
+        let mv = M.autoMove(gameId, s, a.seat);
+        if (gameId === 'boom') { const w = G.boom.words(s.syl, s.used, s.minlen); mv = w.length ? { word: w[Math.floor(Math.random() * w.length)] } : { pass: true }; }
         if (!mv) return 'У этого игрока сейчас нет хода';
         return playAs(gameId, s, a.seat, mv);
       }
@@ -862,6 +880,16 @@
         if (left.length <= 1) return 'Осталась одна буква, подсказывать нечего';
         s.guessed.push(left[Math.floor(Math.random() * left.length)]); return null;
       }
+      case 'boom_syl': {
+        const t = G.boom.norm(a.text);
+        if (!/^[а-я]{2,3}$/.test(t)) return 'Нужен слог из 2-3 русских букв';
+        if (!G.boom.words(t, [], 3).length) return 'В словаре нет слов с этим слогом';
+        s.syl = t; return null;
+      }
+      case 'boom_new': s.syl = G.boom.newSyl(false); return null;
+      case 'boom_life': s.lives[a.seat] = Math.min(5, s.lives[a.seat] + 1); G.boom.settle(s); return null;
+      case 'boom_hit': if (s.over) return 'Партия окончена'; G.boom.explode(s, a.seat); return null;
+      case 'play_boom': return playAs('boom', s, a.seat, { word: a.text });
       case 'hang_life': s.wrong = Math.max(0, s.wrong - a.n); return null;
       case 'hang_hit': { s.wrong = Math.min(G.hang.max, s.wrong + a.n); G.hang.settle(s); return null; }
       case 'hang_word': {

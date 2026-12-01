@@ -54,6 +54,10 @@
       if (ctx.readonly) return { text: 'Раунд ' + v.round, tone: '' };
       return v.mine !== null ? { text: 'Выбор сделан. Ждём соперника', tone: '' } : { text: 'Сделайте выбор', tone: 'mine' };
     }
+    if (game.id === 'boom') {
+      if (ctx.readonly || ctx.local) return { text: 'Бомба у игрока: ' + L[v.turn], tone: '' };
+      return v.turn === seat ? { text: 'Бомба у вас! Назовите слово', tone: 'mine' } : { text: 'Бомба у соперника', tone: '' };
+    }
     if (game.id === 'hang') {
       if (ctx.readonly) return { text: v.phase === 'setup' ? 'Загадывается слово' : 'Угадывает: ' + L[1 - v.setter], tone: '' };
       if (v.phase === 'setup') return ctx.local || seat === v.setter ? { text: 'Загадайте слово или возьмите случайное', tone: 'mine' } : { text: 'Соперник загадывает слово', tone: '' };
@@ -84,6 +88,11 @@
       return who + ': ' + LETTERS[v.last.c] + (v.last.r + 1) + ', ' + res;
     }
     if (game.id === 'kalah') { const a = ctx.readonly || ctx.local ? v.pits[6] : v.pits[seat * 7 + 6], b = ctx.readonly || ctx.local ? v.pits[13] : v.pits[(1 - seat) * 7 + 6]; return (ctx.readonly || ctx.local ? 'Калахи: нижний ' : 'Калахи: вы ') + a + ', ' + (ctx.readonly || ctx.local ? 'верхний ' : 'соперник ') + b + (v.noCapture ? ' (захваты отключены)' : ''); }
+    if (game.id === 'boom') {
+      if (!v.last) return 'Слово должно быть из 3-6 букв, не короче ' + v.minlen;
+      const who = ctx.readonly || ctx.local ? L[v.last.seat] : v.last.seat === seat ? 'Вы' : 'Соперник';
+      return v.last.boom ? who + ': бомба взорвалась на «' + v.last.syl.toUpperCase() + '»' : who + ': «' + v.last.word.toUpperCase() + '»';
+    }
     if (game.id === 'nim') return v.over ? '' : 'Камней осталось: ' + v.heaps.reduce((x, y) => x + y, 0) + (v.last ? '. Последний ход: ' + (v.last.p === seat && !ctx.readonly && !ctx.local ? 'вы' : ctx.local || ctx.readonly ? L[v.last.p] : 'соперник') + ' взял ' + v.last.n : '');
     if (game.id === 'memory') return 'Пары: ' + (ctx.readonly || ctx.local ? L[0] + ' ' + v.score[0] + ', ' + L[1] + ' ' + v.score[1] : 'вы ' + v.score[seat] + ', соперник ' + v.score[1 - seat]);
     if (game.id === 'mills' && !v.over) {
@@ -159,6 +168,9 @@
     } else if (id === 'rps') {
       box.style.display = 'flex'; box.style.gap = '8px';
       ['К', 'Н', 'Б'].forEach((x, i) => box.append(h('span', { style: 'width:34px;height:34px;border-radius:50%;background:' + ['var(--p0)', 'var(--p1)', '#f1c84a'][i] + ';color:#fff;display:grid;place-items:center;font:700 16px var(--font-display)' }, x)));
+    } else if (id === 'boom') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 48 48" width="46" height="46"><circle cx="22" cy="28" r="14" fill="var(--fg)"/><path d="M30 17l6-6" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M38 6v6M33 9h6M42 11l-3 2" stroke="#f1c84a" stroke-width="2.5" stroke-linecap="round" fill="none"/><text x="22" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="var(--bg)" font-family="sans-serif">БУМ</text></svg>';
     } else if (id === 'hang') {
       box.style.display = 'flex'; box.style.gap = '4px';
       ['В', 'И', '_', 'Е', '_', 'И', 'Ц', 'А'].slice(0, 6).forEach((x) => box.append(h('span', { style: 'width:20px;height:30px;border-bottom:3px solid var(--fg);display:grid;place-items:end center;font:700 15px var(--font-display);color:var(--fg)' }, x === '_' ? '' : x)));
@@ -532,6 +544,35 @@
     return out;
   }
 
+
+  /* ---------- тик так бумм ---------- */
+  function drawBoom(ctx) {
+    const { v, seat } = ctx;
+    const L = labels(ctx.game);
+    const mine = ctx.local || (!ctx.readonly && v.turn === seat);
+    const lives = (p) => h('div', { class: 'bm-lives', 'aria-label': 'Жизни' }, Array.from({ length: Math.max(v.maxLives, v.lives[p]) }, (_, i) => h('span', { class: 'bm-life' + (i < v.lives[p] ? '' : ' lost') }, '♥')));
+    const who = (p) => (ctx.readonly || ctx.local ? L[p] : p === seat ? 'Вы' : 'Соперник');
+    const bomb = h('div', { class: 'bm-bomb' + (v.over ? ' boom' : ''), 'data-seat': v.turn },
+      h('span', { class: 'bm-fuse' }), h('span', { class: 'bm-syl' }, v.over ? 'БУМ' : v.syl.toUpperCase()));
+    const go = () => {
+      const w = ui.word.trim();
+      if (!/^[а-яё]{3,6}$/i.test(w)) { ctx.toast('Нужно слово из 3-6 русских букв'); return; }
+      ui.word = ''; ctx.send({ word: w });
+    };
+    const input = h('input', {
+      id: 'bmInput', class: 'bc-input hg-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 6, placeholder: 'слово', value: ui.word,
+      disabled: !ctx.canMove, 'aria-label': 'Слово со слогом',
+      oninput: (e) => { ui.word = e.target.value.replace(/[^а-яёА-ЯЁ]/g, '').slice(0, 6); e.target.value = ui.word; },
+      onkeydown: (e) => { if (e.key === 'Enter' && ctx.canMove) go(); },
+    });
+    const kids = [
+      h('div', { class: 'bm-players' }, [0, 1].map((p) => h('div', { class: 'bm-player' + (v.turn === p && !v.over ? ' has' : '') }, h('b', null, who(p)), lives(p)))),
+      bomb,
+      !v.over ? h('div', { class: 'bc-form' }, input, h('button', { class: 'btn primary', disabled: !ctx.canMove, onclick: go }, 'Назвать'), h('button', { class: 'btn', disabled: !ctx.canMove, onclick: () => ctx.send({ pass: true }) }, 'Не знаю')) : null,
+      v.usedWords.length ? h('p', { class: 'hint-text' }, 'Слова: ' + v.usedWords.map((x) => x.toUpperCase()).join(', ')) : null,
+    ].filter(Boolean);
+    return h('div', { class: 'board', style: 'width:min(100%,560px)' }, kids);
+  }
 
   /* ---------- виселица ---------- */
   function hangSvg(n) {
@@ -931,7 +972,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang, boom: drawBoom };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);

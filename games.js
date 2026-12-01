@@ -1339,7 +1339,80 @@ const handIdx = (hand, ref) => {
     },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang'];
+  /* ---------- Тик Так Бумм ---------- */
+  const BM_LIVES = 3;
+  const bmNorm = (x) => String(x || '').trim().toLowerCase().replace(/ё/g, 'е');
+  let BM_SYL = null;
+  function bmSyllables() {
+    if (BM_SYL) return BM_SYL;
+    const cnt = {};
+    for (let len = 3; len <= 6; len++) {
+      wset(len).forEach((w) => {
+        const seen = new Set();
+        for (const n of [2, 3]) for (let i = 0; i + n <= w.length; i++) seen.add(w.slice(i, i + n));
+        seen.forEach((f) => { cnt[f] = (cnt[f] || 0) + 1; });
+      });
+    }
+    BM_SYL = Object.keys(cnt).filter((f) => cnt[f] >= (f.length === 2 ? 30 : 12) && !/[ъыь]/.test(f[0])).map((f) => [f, cnt[f]]);
+    return BM_SYL;
+  }
+  const bmPick = (hard) => {
+    const all = bmSyllables().filter(([f, c]) => (hard ? c < 60 : c >= 60) || false);
+    const list = all.length ? all : bmSyllables();
+    return list[rnd(list.length)][0];
+  };
+  function bmWords(syl, used, minlen) {
+    const out = [];
+    for (let len = Math.max(3, minlen || 3); len <= 6; len++) wset(len).forEach((w) => { if (w.includes(syl) && !used.includes(w)) out.push(w); });
+    return out;
+  }
+  G.boom = {
+    id: 'boom',
+    title: 'Тик Так Бумм',
+    blurb: 'Назови слово со слогом, пока бомба не взорвалась.',
+    rules: 'На бомбе написан слог. Игрок, у которого бомба, должен быстро назвать слово из 3-6 букв, где этот слог встречается. Слово принимается, если оно есть в словаре и ещё не называлось. Потом бомба переходит к сопернику с новым слогом. Не успел или не знаешь слова, и бомба взрывается: игрок теряет жизнь (у каждого их по 3), и ход продолжается с новым слогом. У кого жизни закончились, тот проигрывает. На ход даётся 15 секунд, админ может изменить время. Буквы «е» и «ё» считаются одной.',
+    seatLabels: null,
+    autoTimer: 15,
+    lives: BM_LIVES, norm: bmNorm, newSyl: bmPick, words: bmWords,
+    init() {
+      return { syl: bmPick(false), used: [], lives: [BM_LIVES, BM_LIVES], turn: 0, over: false, winner: null, last: null, rounds: 0, minlen: 3 };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (p !== s.turn) return 'Сейчас не ваш ход';
+      if (!m) return 'Неверный ход';
+      if (m.pass) { G.boom.explode(s, p); return null; }
+      const w = bmNorm(m.word);
+      if (!/^[а-я]{3,6}$/.test(w)) return 'Нужно слово из 3-6 русских букв';
+      if (w.length < (s.minlen || 3)) return 'Нужно слово не короче ' + s.minlen + ' букв';
+      if (!w.includes(s.syl)) return 'В слове нет слога «' + s.syl.toUpperCase() + '»';
+      if (s.used.includes(w)) return 'Это слово уже называли';
+      if (!wset(w.length).has(w)) return 'Такого слова нет в словаре';
+      s.used.push(w);
+      s.last = { seat: p, word: w, boom: false };
+      s.rounds++;
+      s.syl = bmPick(s.rounds > 6 && Math.random() < 0.5);
+      s.turn = 1 - p;
+      return null;
+    },
+    explode(s, p) {
+      s.lives[p] = Math.max(0, s.lives[p] - 1);
+      s.last = { seat: p, word: null, boom: true, syl: s.syl };
+      s.rounds++;
+      s.syl = bmPick(false);
+      G.boom.settle(s);
+    },
+    settle(s) {
+      s.over = false; s.winner = null;
+      if (s.lives[0] <= 0) { s.over = true; s.winner = 1; }
+      else if (s.lives[1] <= 0) { s.over = true; s.winner = 0; }
+    },
+    view(s, p) {
+      return { turn: s.turn, over: s.over, winner: s.winner, syl: s.syl, lives: s.lives.slice(), maxLives: BM_LIVES, used: s.used.length, last: s.last, minlen: s.minlen || 3, usedWords: s.used.slice(-8) };
+    },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);

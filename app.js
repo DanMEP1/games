@@ -10,7 +10,7 @@
   const CFG = window.CONFIG || {};
   const PREFIX = CFG.PEER_PREFIX || 'igrovoy-stol-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'memory', 'mills', 'gomoku', 'dots'];
+  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'memory', 'mills', 'gomoku', 'dots', 'boom'];
   const HOST = 0, GUEST = 1;
   const hostSeat = () => (S && S.hostSeat) || HOST;
   const guestSeat = () => 1 - hostSeat();
@@ -158,7 +158,7 @@
 
   function commit() { syncTimers(); refresh(); sendGuest(); sendAdmins(); }
 
-  const timerMod = () => S.mods.find((m) => m.id === 'timer');
+  const timerMod = () => S.mods.find((m) => m.id === 'timer') || (G[S.gameId] && G[S.gameId].autoTimer ? { id: 'timer', params: { sec: G[S.gameId].autoTimer } } : undefined);
 
   /* Что видит игрок: состояние партии + модификаторы + таймер хода + тревога про учителя. */
   function hostView(seat) {
@@ -248,7 +248,7 @@
     }
     if (!acted.length) return;
     S.moves++;
-    const text = 'Время вышло: за ' + (acted.length > 1 ? 'обоих игроков' : 'игрока «' + acted[0] + '»') + ' сходил компьютер';
+    const text = S.gameId === 'boom' ? 'Бомба взорвалась: время вышло' : 'Время вышло: за ' + (acted.length > 1 ? 'обоих игроков' : 'игрока «' + acted[0] + '»') + ' сходил компьютер';
     toast(text); noteGuest(text);
     commit();
   }
