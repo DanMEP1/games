@@ -47,6 +47,16 @@
       desc: 'У обоих игроков появляется тревога и кнопка «Спрятать карты». Кто не успел нажать за отведённое время, получает штраф. Спрятанные карты не видны даже самому игроку.' },
     { id: 'teacher_patrol', kind: 'persistent', title: 'Учитель ходит по коридору', params: [num('every', 'В среднем раз в (сек)', 20, 600), T_LIMIT, T_PEN],
       desc: 'Учитель появляется сам в случайные моменты. Чтобы игроки не знали, когда ждать, отключите показ модификаторов галочкой выше.' },
+    { id: 'pause', kind: 'persistent', title: 'Пауза', params: [],
+      desc: 'Оба игрока не могут ходить, пока пауза не снята. Таймер хода при этом не идёт.' },
+    { id: 'say', kind: 'action', title: 'Отправить сообщение игрокам', params: [sel('to', 'Кому', [['all', 'Обоим'], ['0', 'Хозяину'], ['1', 'Гостю']]), { key: 'text', label: 'Текст (до 120 знаков)', type: 'text', max: 120 }],
+      desc: 'Игрокам на несколько секунд показывается ваше сообщение.' },
+    { id: 'auto_play', kind: 'action', title: 'Сходить за игрока (компьютер)', params: [SEAT],
+      desc: 'Компьютер делает за выбранного игрока допустимый ход, даже если сейчас не его очередь.' },
+    { id: 'force_win', kind: 'action', title: 'Объявить победителя', params: [SEAT],
+      desc: 'Партия заканчивается победой выбранного игрока.' },
+    { id: 'force_draw', kind: 'action', title: 'Объявить ничью', params: [],
+      desc: 'Партия заканчивается вничью.' },
     { id: 'misere', kind: 'persistent', title: 'Наоборот: побеждает проигравший', params: [], games: MISERE_GAMES,
       desc: 'Когда партия заканчивается, победа достаётся другому игроку. Ничья остаётся ничьей.' },
 
@@ -316,6 +326,10 @@
         const n = Number(v);
         if (!Number.isInteger(n) || n < p.min || n > p.max) return { error: `${p.label}: число от ${p.min} до ${p.max}` };
         out[p.key] = n;
+      } else if (p.type === 'text') {
+        const t = String(v === undefined ? '' : v).replace(/\s+/g, ' ').trim().slice(0, p.max);
+        if (!t) return { error: 'Введите текст' };
+        out[p.key] = t;
       } else {
         const s = String(v);
         if (!p.options.some((o) => o[0] === s)) return { error: `${p.label}: выберите значение` };
@@ -340,6 +354,7 @@
   /* Вызывается перед ходом игрока. Возвращает текст ошибки или null. */
   M.guard = (gameId, s, p, m, mods) => {
     for (const mod of mods) {
+      if (mod.id === 'pause') return 'Игра на паузе';
       if (mod.id === 'freeze' && mod.params.seat === p) return 'Администратор запретил вам ходить';
       if (mod.id === 'c4_block' && gameId === 'c4' && m && m.c === mod.params.col - 1) return 'Этот столбец заблокирован';
       if (mod.id === 'rev_corners' && gameId === 'reversi' && m && (m.r === 0 || m.r === 7) && (m.c === 0 || m.c === 7)) {
@@ -589,6 +604,7 @@
       const val = mod.params[p.key];
       if (p.type === 'seat') parts.push(M.seatName(gameId, val));
       else if (p.type === 'num') parts.push(String(val));
+      else if (p.type === 'text') parts.push('«' + val + '»');
       else { const o = p.options.find((x) => x[0] === val); if (o) parts.push(o[1]); }
     }
     return def.title + (parts.length ? ': ' + parts.join(', ') : '');
@@ -687,6 +703,18 @@
   /* Меняет состояние s. Возвращает текст ошибки или null. 'undo' обрабатывает хозяин стола. */
   M.run = (gameId, s, id, a) => {
     switch (id) {
+      case 'auto_play': {
+        if (s.over) return 'Партия окончена';
+        const mv = M.autoMove(gameId, s, a.seat);
+        if (!mv) return 'У этого игрока сейчас нет хода';
+        return playAs(gameId, s, a.seat, mv);
+      }
+      case 'force_win':
+        if (s.over) return 'Партия уже окончена';
+        s.over = true; s.winner = a.seat; return null;
+      case 'force_draw':
+        if (s.over) return 'Партия уже окончена';
+        s.over = true; s.winner = -1; return null;
       case 'setturn':
         if (!inPlay(gameId, s)) return 'Сейчас нельзя передать ход';
         s.turn = a.seat; return null;

@@ -209,7 +209,7 @@
   /* ---------- таймеры: ход на время и патруль учителя ---------- */
   function syncTimers() {
     const tm = timerMod();
-    const playing = !!(S.guest && S.guest.open) && !S.state.over && !M.inSetup(S.gameId, S.state);
+    const playing = !!(S.guest && S.guest.open) && !S.state.over && !M.inSetup(S.gameId, S.state) && !S.mods.some((x) => x.id === 'pause');
     if (tm && playing) {
       if (S.lastMoves !== S.moves || !S.deadline) { S.deadline = Date.now() + tm.params.sec * 1000; S.lastMoves = S.moves; }
     } else { S.deadline = 0; S.lastMoves = -1; }
@@ -366,6 +366,12 @@
         }
         const n = M.normalize(S.gameId, d.id, d.params);
         if (n.error) { err = n.error; break; }
+        if (d.id === 'say') {
+          const to = n.params.to;
+          if (to === 'all' || to === '0') toast(n.params.text);
+          if (to === 'all' || to === '1') noteGuest(n.params.text);
+          break;
+        }
         if (d.id === 'teacher_now') { err = startTeacher(n.params.limit, n.params.penalty); break; }
         const snap = snapshot();
         err = M.run(S.gameId, S.state, d.id, n.params);
@@ -373,6 +379,11 @@
         break;
       }
       case 'announce': S.announce = !!d.on; break;
+      case 'kick':
+        if (!(S.guest && S.guest.open)) { err = 'Соперника нет'; break; }
+        noteGuest('Администратор отключил вас от стола');
+        { const gc = S.guest; setTimeout(() => { try { gc.close(); } catch (e) { /* ignore */ } }, 300); }
+        break;
       case 'restart': restart(); break;
       default: err = 'Неизвестная команда';
     }

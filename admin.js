@@ -143,6 +143,8 @@
     let ctrl;
     if (p.type === 'seat') {
       ctrl = h('select', { id }, R.labels(game).map((l, i) => h('option', { value: i }, l)));
+    } else if (p.type === 'text') {
+      ctrl = h('input', { id, type: 'text', maxlength: p.max, placeholder: 'Сообщение', autocomplete: 'off' });
     } else if (p.type === 'num') {
       ctrl = h('input', { id, type: 'number', min: p.min, max: p.max, value: p.min, inputmode: 'numeric' });
     } else {
@@ -204,6 +206,7 @@
   $('disconnect').addEventListener('click', () => reset(''));
   $('aUndo').addEventListener('click', () => act({ op: 'action', id: 'undo', params: {} }));
   $('aRestart').addEventListener('click', () => act({ op: 'restart' }));
+  $('aKick').addEventListener('click', () => act({ op: 'kick' }));
   $('aAnnounce').addEventListener('change', (e) => act({ op: 'announce', on: e.target.checked }));
 
   const m = location.hash.match(/^#([A-Za-z0-9]{5})$/);
