@@ -15,7 +15,11 @@
   const M = {};
 
   const SEAT = { key: 'seat', label: 'Игрок', type: 'seat' };
-  const num = (key, label, min, max) => ({ key, label, type: 'num', min, max });
+  const WIDE = { n: [0, 99], sec: [1, 3600], limit: [1, 600], every: [5, 3600], max: [0, 99], guess: null };
+  const num = (key, label, min, max) => {
+    const w = WIDE[key];
+    return { key, label: label.replace(/\s*\([^)]*\)/, (x) => (/\d-\d|\d+-\d+/.test(x) ? x : '')), type: 'num', min: w ? w[0] : min, max: w ? w[1] : max };
+  };
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
   const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom'];
   const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'mills', 'gomoku', 'dots'];
@@ -709,11 +713,11 @@
     }
   }
   function playAs(gameId, s, seat, move) {
-    if (s.over) return 'Партия окончена';
-    const saved = s.turn;
+    const saved = s.turn, wasOver = s.over, wasWinner = s.winner;
+    if (wasOver) { s.over = false; s.winner = null; }
     s.turn = seat;
     const e = G[gameId].move(s, seat, move);
-    if (e) s.turn = saved;
+    if (e) { s.turn = saved; if (wasOver) { s.over = wasOver; s.winner = wasWinner; } }
     return e;
   }
 
@@ -721,23 +725,18 @@
   M.run = (gameId, s, id, a) => {
     switch (id) {
       case 'auto_play': {
-        if (s.over) return 'Партия окончена';
         let mv = M.autoMove(gameId, s, a.seat);
         if (gameId === 'boom') { const w = G.boom.words(s.syl, s.used, s.minlen); mv = w.length ? { word: w[Math.floor(Math.random() * w.length)] } : { pass: true }; }
         if (!mv) return 'У этого игрока сейчас нет хода';
         return playAs(gameId, s, a.seat, mv);
       }
       case 'force_win':
-        if (s.over) return 'Партия уже окончена';
         s.over = true; s.winner = a.seat; return null;
       case 'force_draw':
-        if (s.over) return 'Партия уже окончена';
         s.over = true; s.winner = -1; return null;
       case 'setturn':
-        if (!inPlay(gameId, s)) return 'Сейчас нельзя передать ход';
         s.turn = a.seat; return null;
       case 'extra':
-        if (!inPlay(gameId, s)) return 'Сейчас нельзя выдать ход';
         s._extra = s._extra || [0, 0];
         s._extra[a.seat]++; return null;
       case 'ttt_set':
@@ -837,7 +836,6 @@
       case 'bs_shot': {
         if (s.over || s.phase !== 'play') return 'Стрельба ещё не началась';
         const r = a.row - 1, c = a.col - 1;
-        if (s.shots[a.seat][r][c] !== 0) return 'Сюда уже стреляли';
         const saved = s.turn;
         s.turn = a.seat;
         const e = G.bs.move(s, a.seat, { fire: [r, c] });
@@ -860,7 +858,6 @@
       case 'dots_edge': return playAs('dots', s, a.seat, { t: a.type, r: a.row - 1, c: a.col - 1 });
       case 'rps_pick': return G.rps.move(s, a.seat, { pick: a.pick });
       case 'rps_point':
-        if (s.over) return 'Партия окончена';
         s.score[a.seat] += a.n;
         if (s.score[a.seat] >= s.to) { s.over = true; s.winner = a.seat; }
         return null;
@@ -888,7 +885,7 @@
       }
       case 'boom_new': s.syl = G.boom.newSyl(false); return null;
       case 'boom_life': s.lives[a.seat] = Math.min(5, s.lives[a.seat] + 1); G.boom.settle(s); return null;
-      case 'boom_hit': if (s.over) return 'Партия окончена'; G.boom.explode(s, a.seat); return null;
+      case 'boom_hit': G.boom.explode(s, a.seat); return null;
       case 'play_boom': return playAs('boom', s, a.seat, { word: a.text });
       case 'hang_life': s.wrong = Math.max(0, s.wrong - a.n); return null;
       case 'hang_hit': { s.wrong = Math.min(G.hang.max, s.wrong + a.n); G.hang.settle(s); return null; }
@@ -914,7 +911,6 @@
       case 'nim_reset': s.heaps = [1, 3, 5, 7]; s.last = null; s.over = false; s.winner = null; return null;
       case 'play_nim': return playAs('nim', s, a.seat, { h: a.heap - 1, n: a.n });
       case 'mem_hint': {
-        if (s.over) return 'Партия окончена';
         const by = {};
         s.cards.forEach((c, i) => { if (s.matched[i] === null && !s.open.includes(i)) (by[c] = by[c] || []).push(i); });
         const pairs = Object.values(by).filter((x) => x.length === 2);
@@ -922,7 +918,6 @@
         s.hints[a.seat] = pairs[Math.floor(Math.random() * pairs.length)]; return null;
       }
       case 'mem_match': {
-        if (s.over) return 'Партия окончена';
         const by = {};
         s.cards.forEach((c, i) => { if (s.matched[i] === null) (by[c] = by[c] || []).push(i); });
         const pairs = Object.values(by).filter((x) => x.length === 2);
@@ -954,26 +949,22 @@
       case 'mills_set': { s.board[a.pt - 1] = a.v === 'x' ? null : Number(a.v); s.last = null; s.rem = false; G.mills.settle(s); return null; }
       case 'mills_fly': s.flyAll = !s.flyAll; return null;
       case 'bus_hint': {
-        if (s.over) return 'Партия окончена';
         const c = s.deck[s.deck.length - 1];
         if (!c) return 'Колода пуста';
         s.hints[a.seat] = (c.s === 'H' || c.s === 'D') ? 'красная' : 'чёрная'; return null;
       }
       case 'bus_advance': {
-        if (s.over) return 'Партия окончена';
         if (s.runs[a.seat].length >= 3) return 'Последний этап засчитать нельзя';
         s.runs[a.seat].push(G.bus.take(s)); s.hints[a.seat] = null; return null;
       }
       case 'bus_reset': s.runs[a.seat] = []; s.hints[a.seat] = null; return null;
       case 'bus_shuffle': s.deck = G.bus.newDeck(); return null;
       case 'ladder_hint': {
-        if (s.over) return 'Партия окончена';
         const w = G.ladder.hint(s, a.seat);
         if (!w) return 'Путь к цели не найден: сначала верните игрока назад';
         s.hints[a.seat] = w; return null;
       }
       case 'ladder_give': {
-        if (s.over) return 'Партия окончена';
         const w = G.ladder.hint(s, a.seat);
         if (!w) return 'Путь к цели не найден';
         if (w === s.target) return 'Игрок в шаге от цели';
