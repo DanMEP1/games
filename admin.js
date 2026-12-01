@@ -186,7 +186,7 @@
     $('aAnnounce').checked = !!st.announce;
 
     [0, 1].forEach((p) => {
-      $('aH' + p).textContent = 'Глазами игрока: ' + L[p] + (p === 0 ? ' (хозяин)' : ' (гость)');
+      $('aH' + p).textContent = 'Глазами игрока: ' + L[p] + (p === (st.hostSeat || 0) ? ' (хозяин)' : ' (гость)');
       const ctx = { game, v: st.views[p], seat: p, readonly: true, local: false, send() {}, toast };
       R.draw($('aV' + p), ctx);
       $('aS' + p).textContent = R.status(ctx).text + (R.sub(ctx) ? '. ' + R.sub(ctx) : '');
@@ -206,6 +206,7 @@
   $('disconnect').addEventListener('click', () => reset(''));
   $('aUndo').addEventListener('click', () => act({ op: 'action', id: 'undo', params: {} }));
   $('aRestart').addEventListener('click', () => act({ op: 'restart' }));
+  $('aSwap').addEventListener('click', () => act({ op: 'swap' }));
   $('aKick').addEventListener('click', () => act({ op: 'kick' }));
   $('aAnnounce').addEventListener('change', (e) => act({ op: 'announce', on: e.target.checked }));
 

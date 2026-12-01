@@ -12,6 +12,8 @@
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'memory', 'mills', 'gomoku', 'dots'];
   const HOST = 0, GUEST = 1;
+  const hostSeat = () => (S && S.hostSeat) || HOST;
+  const guestSeat = () => 1 - hostSeat();
   const $ = (id) => document.getElementById(id);
 
   let S = null; // текущий сеанс
@@ -170,7 +172,7 @@
 
   function sendGuest() {
     if (!S.guest || !S.guest.open) return;
-    S.guest.send({ t: 'state', seat: GUEST, v: hostView(GUEST) });
+    S.guest.send({ t: 'state', seat: guestSeat(), v: hostView(guestSeat()) });
   }
   function noteGuest(text) { if (S.guest && S.guest.open) S.guest.send({ t: 'note', text }); }
 
@@ -259,7 +261,7 @@
     if (S.timerEnd) {
       tl.hidden = false;
       const left = Math.max(0, Math.ceil((S.timerEnd - now) / 1000));
-      const mine = S.role !== 'local' && S.timerSeat === (S.role === 'host' ? HOST : S.seat);
+      const mine = S.role !== 'local' && S.timerSeat === (S.role === 'host' ? hostSeat() : S.seat);
       tl.textContent = (S.timerSeat === -1 ? 'Время на выбор: ' : mine ? 'Ваше время: ' : 'Время соперника: ') + left + ' с';
       tl.className = 'timer' + (left <= 5 ? ' low' : '');
     } else tl.hidden = true;
@@ -274,13 +276,13 @@
       case 'join':
         if (S.guest && S.guest.open && S.guest !== conn) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
         S.guest = conn;
-        conn.send({ t: 'hello', game: S.gameId, seat: GUEST });
+        conn.send({ t: 'hello', game: S.gameId, seat: guestSeat() });
         toast('Соперник подключился');
         commit();
         break;
       case 'move': {
         if (conn !== S.guest) return;
-        const e = hostMove(GUEST, d.m);
+        const e = hostMove(guestSeat(), d.m);
         if (e) conn.send({ t: 'err', e });
         break;
       }
@@ -288,7 +290,7 @@
         if (conn === S.guest && S.state.over) restart();
         break;
       case 'hide':
-        if (conn === S.guest) hideCards(GUEST);
+        if (conn === S.guest) hideCards(guestSeat());
         break;
       case 'admin-hello': adminHello(conn); break;
       case 'admin-auth': adminAuth(conn, d); break;
@@ -333,7 +335,7 @@
     return {
       t: 'admin-state', gameId: S.gameId, title: g.title, code: S.code,
       views: [0, 1].map((p) => M.view(S.gameId, S.state, p, S.mods, { god: true })),
-      mods: S.mods, announce: S.announce, canUndo: S.hist.length > 0,
+      hostSeat: hostSeat(), mods: S.mods, announce: S.announce, canUndo: S.hist.length > 0,
       guest: !!(S.guest && S.guest.open), over: !!S.state.over,
     };
   }
@@ -379,6 +381,15 @@
         break;
       }
       case 'announce': S.announce = !!d.on; break;
+      case 'swap': {
+        if (!(S.guest && S.guest.open)) { err = 'Соперника нет, меняться не с кем'; break; }
+        S.hostSeat = 1 - hostSeat();
+        S.guest.send({ t: 'hello', game: S.gameId, seat: guestSeat() });
+        S.guest.send({ t: 'note', text: 'Администратор поменял вас сторонами' });
+        toast('Администратор поменял вас сторонами');
+        R.reset();
+        break;
+      }
       case 'kick':
         if (!(S.guest && S.guest.open)) { err = 'Соперника нет'; break; }
         noteGuest('Администратор отключил вас от стола');
@@ -441,7 +452,7 @@
       if (e) toast(e);
       refresh();
     } else if (S.role === 'host') {
-      const e = hostMove(HOST, m);
+      const e = hostMove(hostSeat(), m);
       if (e) toast(e);
     } else if (S.conn && S.conn.open) S.conn.send({ t: 'move', m });
     else toast('Нет соединения с хозяином');
@@ -454,7 +465,7 @@
       const p = st.over ? (st.winner >= 0 ? st.winner : 0) : st.turn;
       return { game: g, v: g.view(st, p), seat: p, local: true };
     }
-    if (S.role === 'host') return { game: g, v: hostView(HOST), seat: HOST };
+    if (S.role === 'host') return { game: g, v: hostView(hostSeat()), seat: hostSeat() };
     return { game: g, v: S.v, seat: S.seat };
   }
 
@@ -496,7 +507,8 @@
       seats.append(chip(c0, L[0], ctx.v.turn === 0 && !ctx.v.over), chip(c1, L[1], ctx.v.turn === 1 && !ctx.v.over));
     } else if (S.role === 'host') {
       const on = !!(S.guest && S.guest.open);
-      seats.append(chip(c0, 'Вы: ' + L[0], true), chip(c1, on ? 'Соперник: ' + L[1] : 'Ждём соперника', on));
+      const hs = hostSeat();
+      seats.append(chip(hs === 0 ? c0 : c1, 'Вы: ' + L[hs], true), chip(hs === 0 ? c1 : c0, on ? 'Соперник: ' + L[1 - hs] : 'Ждём соперника', on));
       if (S.admins.size) seats.append(chip('var(--accent)', 'Админ на столе', false));
     } else {
       seats.append(chip(S.seat === 0 ? c0 : c1, 'Вы: ' + L[S.seat], true), chip(S.seat === 0 ? c1 : c0, S.lost ? 'Хозяин не на связи' : 'Хозяин на связи', !S.lost));
@@ -523,7 +535,7 @@
   });
   $('hideBtn').addEventListener('click', () => {
     if (!S) return;
-    if (S.role === 'host') hideCards(HOST);
+    if (S.role === 'host') hideCards(hostSeat());
     else if (S.conn && S.conn.open) S.conn.send({ t: 'hide' });
   });
   $('reconnect').addEventListener('click', () => { if (S && S.role === 'guest') join(S.code); });
