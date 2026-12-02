@@ -367,6 +367,39 @@
     if (gameId === 'hang' && s.phase === 'setup') return [s.setter];
     return [s.turn];
   };
+
+  /* ----- компьютер-соперник для игры в одиночку ----- */
+  M.aiSeats = (gameId, s) => {
+    if (s.over) return [];
+    if (gameId === 'bs' && s.phase === 'setup') return [0, 1].filter((p) => !s.ready[p]);
+    return M.autoSeats(gameId, s);
+  };
+  M.aiMove = (gameId, s, seat) => {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    if (gameId === 'bs' && s.phase === 'setup') return s.ready[seat] ? null : { ready: true };
+    if (gameId === 'boom') {
+      if (seat !== s.turn) return null;
+      const w = G.boom.words(s.syl, s.used, s.minlen);
+      return w.length && Math.random() < 0.8 ? { word: pick(w) } : { pass: true };
+    }
+    if (gameId === 'memory') {
+      if (seat !== s.turn) return null;
+      const free = [];
+      for (let i = 0; i < s.cards.length; i++) if (s.matched[i] === null) free.push(i);
+      if (s.open.length === 1) {
+        const first = s.open[0], mate = free.find((i) => i !== first && s.cards[i] === s.cards[first]);
+        if (mate !== undefined && Math.random() < 0.5) return { i: mate };
+        const rest = free.filter((i) => i !== first);
+        return rest.length ? { i: pick(rest) } : null;
+      }
+      if (Math.random() < 0.4) {
+        const pair = free.find((i) => free.some((j) => j !== i && s.cards[j] === s.cards[i]));
+        if (pair !== undefined) return { i: pair };
+      }
+      return free.length ? { i: pick(free) } : null;
+    }
+    return M.autoMove(gameId, s, seat);
+  };
   const inPlay = (gameId, s) => !s.over && !M.inSetup(gameId, s);
 
   /* Вызывается перед ходом игрока. Возвращает текст ошибки или null. */
