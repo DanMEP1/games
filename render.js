@@ -101,6 +101,11 @@
       if (game.id === 'ladder') return 'Шагов: ' + (v.myChain.length - 1);
       if (game.id === 'memory') return 'Пар: ' + v.score[0] + ' из 12, ходов: ' + v.tries;
     }
+    if (game.id === 'hundred') return 'Нужно набрать ' + v.goal + (v.last ? '. ' + (ctx.local || ctx.readonly ? L[v.last.p] : v.last.p === seat ? 'Вы' : 'Соперник') + ' прибавил ' + v.last.n : '');
+    if (game.id === 'knight') return 'Сделано ходов: ' + v.count;
+    if (game.id === 'utt' && !v.over) return v.next === -1 ? 'Можно ходить на любом открытом поле' : 'Ходить нужно на поле ' + (v.next + 1) + ' (подсвечено)';
+    if (game.id === 'sim' && !v.over) return 'Не замыкайте треугольник из своих линий';
+    if (game.id === 'hex' && !v.over) return (ctx.local || ctx.readonly ? '' : seat === 0 ? 'Вы соединяете левый и правый край' : 'Вы соединяете верхний и нижний край');
     if (game.id === 'boom') {
       if (!v.last) return 'Слово должно быть из 3-6 букв, не короче ' + v.minlen;
       const who = ctx.readonly || ctx.local ? L[v.last.seat] : v.last.seat === seat ? 'Вы' : 'Соперник';
@@ -181,6 +186,21 @@
     } else if (id === 'rps') {
       box.style.display = 'flex'; box.style.gap = '8px';
       ['К', 'Н', 'Б'].forEach((x, i) => box.append(h('span', { style: 'width:34px;height:34px;border-radius:50%;background:' + ['var(--p0)', 'var(--p1)', '#f1c84a'][i] + ';color:#fff;display:grid;place-items:center;font:700 16px var(--font-display)' }, x)));
+    } else if (id === 'hex') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 60 48" width="56" height="46"><g stroke="var(--fg)" stroke-width="1.6" fill="none"><path id="h" d="M14 6l7 4v8l-7 4-7-4v-8z"/><path d="M28 6l7 4v8l-7 4-7-4v-8z" fill="var(--p0)"/><path d="M42 6l7 4v8l-7 4-7-4v-8z"/><path d="M21 22l7 4v8l-7 4-7-4v-8z" fill="var(--p1)"/><path d="M35 22l7 4v8l-7 4-7-4v-8z"/></g></svg>';
+    } else if (id === 'sim') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 60 60" width="50" height="50"><g stroke-width="2.2" stroke-linecap="round"><path d="M30 6L52 18M52 18L52 42M30 6L30 54M8 42L52 18" stroke="var(--p0)"/><path d="M8 18L30 54M8 18L52 42M8 42L30 6" stroke="var(--p1)"/></g><g fill="var(--fg)"><circle cx="30" cy="6" r="3"/><circle cx="52" cy="18" r="3"/><circle cx="52" cy="42" r="3"/><circle cx="30" cy="54" r="3"/><circle cx="8" cy="42" r="3"/><circle cx="8" cy="18" r="3"/></g></svg>';
+    } else if (id === 'utt') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 54 54" width="50" height="50"><g stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round"><path d="M18 3v48M36 3v48M3 18h48M3 36h48"/></g><g stroke-width="2" stroke-linecap="round" fill="none"><path d="M6 6l8 8M14 6l-8 8" stroke="var(--p0)"/><circle cx="27" cy="27" r="5" stroke="var(--p1)"/><path d="M40 40l8 8M48 40l-8 8" stroke="var(--p0)"/></g></svg>';
+    } else if (id === 'knight') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 48 48" width="48" height="48"><rect x="3" y="3" width="42" height="42" rx="5" fill="var(--board)"/><path d="M3 24h21V3h21v21H24v21H3z" fill="var(--board-2)"/><circle cx="24" cy="24" r="10" fill="var(--fg)"/><text x="24" y="29" text-anchor="middle" font-size="14" font-weight="700" fill="var(--bg)" font-family="sans-serif">К</text></svg>';
+    } else if (id === 'hundred') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 60 40" width="58" height="40"><text x="30" y="30" text-anchor="middle" font-size="30" font-weight="800" fill="var(--fg)" font-family="sans-serif">100</text></svg>';
     } else if (id === 'boom') {
       box.style.display = 'grid'; box.style.placeItems = 'center';
       box.innerHTML = '<svg viewBox="0 0 48 48" width="46" height="46"><circle cx="22" cy="28" r="14" fill="var(--fg)"/><path d="M30 17l6-6" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M38 6v6M33 9h6M42 11l-3 2" stroke="#f1c84a" stroke-width="2.5" stroke-linecap="round" fill="none"/><text x="22" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="var(--bg)" font-family="sans-serif">БУМ</text></svg>';
@@ -587,6 +607,105 @@
     return h('div', { class: 'board', style: 'width:min(100%,560px)' }, kids);
   }
 
+  /* ---------- хекс ---------- */
+  function drawHex(ctx) {
+    const { v } = ctx;
+    const n = v.n, s = 20, w = Math.sqrt(3) * s;
+    const W = w * (n + (n - 1) / 2) + 40, H = s * 1.5 * (n - 1) + s * 2 + 40;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'hx-svg');
+    const pt = (r, c) => [20 + w / 2 + w * (c + r / 2), 20 + s + s * 1.5 * r];
+    const win = new Set((v.line || []).map(([r, c]) => r * n + c));
+    const hexPts = (cx, cy, k) => Array.from({ length: 6 }, (_, i) => { const a = Math.PI / 180 * (60 * i - 30); return (cx + k * Math.cos(a)).toFixed(1) + ',' + (cy + k * Math.sin(a)).toFixed(1); }).join(' ');
+    const edge = (cls, x1, y1, x2, y2) => { const l = document.createElementNS(ns, 'line'); l.setAttribute('class', cls); l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2); svg.append(l); };
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const [cx, cy] = pt(r, c);
+      const x = v.board[r][c];
+      const poly = document.createElementNS(ns, 'polygon');
+      poly.setAttribute('points', hexPts(cx, cy, s - 1));
+      poly.setAttribute('class', 'hx-cell' + (x === 0 ? ' p0' : x === 1 ? ' p1' : '') + (win.has(r * n + c) ? ' win' : '') + (v.last && v.last[0] === r && v.last[1] === c ? ' last' : '') + (ctx.canMove && x === null ? ' free' : ''));
+      if (ctx.canMove && x === null) poly.addEventListener('click', () => ctx.send({ r, c }));
+      svg.append(poly);
+    }
+    for (let i = 0; i < n; i++) {
+      const [x1, y1] = pt(0, i), [x2, y2] = pt(n - 1, i), [a1, b1] = pt(i, 0), [a2, b2] = pt(i, n - 1);
+      edge('hx-side p1', x1 - w / 2, y1 - s * 0.9, x1 + w / 2, y1 - s * 0.9); edge('hx-side p1', x2 - w / 2, y2 + s * 0.9, x2 + w / 2, y2 + s * 0.9);
+      edge('hx-side p0', a1 - w / 2 - 3, b1 - s / 2, a1 - w / 2 - 3, b1 + s / 2); edge('hx-side p0', a2 + w / 2 + 3, b2 - s / 2, a2 + w / 2 + 3, b2 + s / 2);
+    }
+    return h('div', { class: 'board', style: 'display:grid;place-items:center' }, svg);
+  }
+
+  /* ---------- сим ---------- */
+  function drawSim(ctx) {
+    const { v } = ctx;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 300 300'); svg.setAttribute('class', 'sim-svg');
+    const P = Array.from({ length: 6 }, (_, i) => [150 + 115 * Math.cos(Math.PI / 3 * i - Math.PI / 2), 150 + 115 * Math.sin(Math.PI / 3 * i - Math.PI / 2)]);
+    const tri = new Set(v.tri || []);
+    G.sim.edges.forEach(([a, b], i) => {
+      const x = v.edges[i];
+      const mk = (cls) => { const l = document.createElementNS(ns, 'line'); l.setAttribute('class', cls); l.setAttribute('x1', P[a][0]); l.setAttribute('y1', P[a][1]); l.setAttribute('x2', P[b][0]); l.setAttribute('y2', P[b][1]); return l; };
+      svg.append(mk('sim-line' + (x === 0 ? ' p0' : x === 1 ? ' p1' : '') + (tri.has(i) ? ' tri' : '') + (v.last === i ? ' last' : '')));
+      if (x === null && ctx.canMove) { const hit = mk('sim-hit'); hit.addEventListener('click', () => ctx.send({ e: i })); svg.append(hit); }
+    });
+    P.forEach(([x, y], i) => {
+      const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 11); c.setAttribute('class', 'sim-pt'); svg.append(c);
+      const t = document.createElementNS(ns, 'text'); t.setAttribute('x', x); t.setAttribute('y', y + 4); t.setAttribute('text-anchor', 'middle'); t.setAttribute('class', 'sim-n'); t.textContent = String(i + 1); svg.append(t);
+    });
+    return h('div', { class: 'board', style: 'display:grid;place-items:center' }, svg);
+  }
+
+  /* ---------- большие крестики-нолики ---------- */
+  function drawUtt(ctx) {
+    const { v } = ctx;
+    const big = h('div', { class: 'utt' });
+    for (let b = 0; b < 9; b++) {
+      const w = v.big[b];
+      const open = w === null && (v.next === -1 || v.next === b);
+      const sub = h('div', { class: 'utt-sub' + (open && !v.over ? ' open' : '') + (w === 0 ? ' w0' : w === 1 ? ' w1' : w === 'd' ? ' wd' : '') });
+      for (let i = 0; i < 9; i++) {
+        const x = v.cells[b][i];
+        sub.append(h('button', {
+          class: 'utt-cell' + (x === 0 ? ' p0' : x === 1 ? ' p1' : '') + (v.last && v.last[0] === b && v.last[1] === i ? ' last' : ''),
+          disabled: !(ctx.canMove && open && x === null), 'aria-label': 'Поле ' + (b + 1) + ', клетка ' + (i + 1),
+          onclick: () => ctx.send({ b, i }),
+        }, x === 0 ? '✕' : x === 1 ? '○' : ''));
+      }
+      if (w !== null) sub.append(h('span', { class: 'utt-win' }, w === 0 ? '✕' : w === 1 ? '○' : '='));
+      big.append(sub);
+    }
+    return h('div', { class: 'board', style: 'display:grid;place-items:center' }, big);
+  }
+
+  /* ---------- конь ---------- */
+  function drawKnight(ctx) {
+    const { v } = ctx;
+    const grid = h('div', { class: 'kn' });
+    const can = new Set(v.moves.map(([r, c]) => r * 8 + c));
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const u = v.used[r][c], here = v.pos[0] === r && v.pos[1] === c;
+      const ok = ctx.canMove && can.has(r * 8 + c);
+      grid.append(h('button', {
+        class: 'kn-cell ' + ((r + c) % 2 ? 'dk' : 'lt') + (u === 0 ? ' u0' : u === 1 ? ' u1' : u === 9 ? ' blk' : '') + (ok ? ' ok' : '') + (can.has(r * 8 + c) ? ' reach' : ''),
+        disabled: !ok, 'aria-label': 'Клетка ' + 'абвгдежз'[c] + (8 - r), onclick: () => ctx.send({ r, c }),
+      }, here ? h('span', { class: 'kn-horse' }, 'К') : u === 9 ? '×' : ''));
+    }
+    return h('div', { class: 'board', style: 'display:grid;place-items:center' }, grid);
+  }
+
+  /* ---------- сто ---------- */
+  function drawHundred(ctx) {
+    const { v } = ctx;
+    const rest = v.goal - v.total;
+    const btns = h('div', { class: 'hd-btns' }, Array.from({ length: v.max }, (_, i) => i + 1).map((n) => h('button', { class: 'btn' + (n === v.max ? ' primary' : ''), disabled: !(ctx.canMove && n <= rest), onclick: () => ctx.send({ n }) }, '+' + n)));
+    return h('div', { class: 'board', style: 'width:min(100%,560px)' },
+      h('div', { class: 'hd-total' }, h('span', null, String(v.total)), h('small', null, 'из ' + v.goal)),
+      h('div', { class: 'hd-bar' }, h('i', { style: 'width:' + Math.min(100, v.total / v.goal * 100) + '%' })),
+      btns);
+  }
+
   /* ---------- виселица ---------- */
   function hangSvg(n) {
     const ns = 'http://www.w3.org/2000/svg';
@@ -985,7 +1104,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang, boom: drawBoom };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang, boom: drawBoom, hex: drawHex, sim: drawSim, utt: drawUtt, knight: drawKnight, hundred: drawHundred };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);

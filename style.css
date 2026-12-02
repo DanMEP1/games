@@ -474,3 +474,42 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 .linkbtn { background: none; border: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
 .gempty { text-align: center; color: var(--muted); padding: 24px 0; }
 #games .game[hidden] { display: none; }
+
+/* хекс */
+.hx-svg { width: min(100%, 560px); height: auto; }
+.hx-cell { fill: var(--board); stroke: var(--bg); stroke-width: 1.5; transition: fill .15s; }
+.hx-cell.free { cursor: pointer; } .hx-cell.free:hover { fill: var(--board-2); }
+.hx-cell.p0 { fill: var(--p0); } .hx-cell.p1 { fill: var(--p1); }
+.hx-cell.win { stroke: var(--accent); stroke-width: 3; }
+.hx-cell.last { stroke: #fff; stroke-width: 2.5; }
+.hx-side { stroke-width: 4; stroke-linecap: round; } .hx-side.p0 { stroke: var(--p0); } .hx-side.p1 { stroke: var(--p1); }
+/* сим */
+.sim-svg { width: min(100%, 420px); height: auto; }
+.sim-line { stroke: var(--board-2); stroke-width: 2; stroke-dasharray: 4 5; }
+.sim-line.p0, .sim-line.p1 { stroke-width: 5; stroke-dasharray: none; stroke-linecap: round; } .sim-line.p0 { stroke: var(--p0); } .sim-line.p1 { stroke: var(--p1); }
+.sim-line.tri { stroke-width: 8; } .sim-line.last { filter: drop-shadow(0 0 4px var(--accent)); }
+.sim-hit { stroke: transparent; stroke-width: 22; cursor: pointer; } .sim-hit:hover { stroke: rgba(255,255,255,.12); }
+.sim-pt { fill: var(--fg); } .sim-n { fill: var(--bg); font: 700 12px var(--font-display); pointer-events: none; }
+/* большие крестики-нолики */
+.utt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(100%, 460px); }
+.utt-sub { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 5px; border-radius: 10px; background: var(--board); border: 2px solid transparent; transition: border-color .2s, box-shadow .2s; }
+.utt-sub.open { border-color: var(--accent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+.utt-cell { aspect-ratio: 1; border: 0; border-radius: 5px; background: var(--bg); color: var(--fg); font: 700 clamp(.9rem, 4.5vw, 1.4rem)/1 var(--font-display); padding: 0; min-width: 0; }
+.utt-cell:not(:disabled) { cursor: pointer; } .utt-cell:not(:disabled):hover { background: var(--board-2); }
+.utt-cell.p0 { color: var(--p0); } .utt-cell.p1 { color: var(--p1); } .utt-cell.last { box-shadow: inset 0 0 0 2px var(--accent); }
+.utt-win { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--bg) 82%, transparent); font: 800 clamp(2rem, 11vw, 3.6rem) var(--font-display); }
+.utt-sub.w0 .utt-win { color: var(--p0); } .utt-sub.w1 .utt-win { color: var(--p1); } .utt-sub.wd .utt-win { color: var(--muted); }
+/* конь */
+.kn { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 440px); border-radius: 8px; overflow: hidden; }
+.kn-cell { aspect-ratio: 1; border: 0; padding: 0; min-width: 0; color: var(--fg); font: 700 1.1rem var(--font-display); display: grid; place-items: center; position: relative; }
+.kn-cell.lt { background: var(--board); } .kn-cell.dk { background: var(--board-2); }
+.kn-cell.u0::after, .kn-cell.u1::after { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; }
+.kn-cell.u0::after { background: var(--p0); } .kn-cell.u1::after { background: var(--p1); }
+.kn-cell.blk { background: #1a1d24; color: var(--muted); }
+.kn-cell.reach { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); }
+.kn-cell.ok { cursor: pointer; } .kn-cell.ok:hover { background: color-mix(in srgb, var(--accent) 35%, var(--board)); }
+.kn-horse { width: 72%; height: 72%; border-radius: 50%; background: var(--fg); color: var(--bg); display: grid; place-items: center; font: 800 1rem var(--font-display); animation: pop .24s ease-out; }
+/* сто */
+.hd-total { text-align: center; margin: 8px 0; } .hd-total span { font: 800 4.5rem/1 var(--font-display); } .hd-total small { display: block; color: var(--muted); }
+.hd-bar { height: 12px; border-radius: 99px; background: var(--board); overflow: hidden; margin: 10px 0 16px; } .hd-bar i { display: block; height: 100%; background: var(--accent); transition: width .35s ease; }
+.hd-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; } .hd-btns .btn { padding-inline: 0; }

@@ -1425,7 +1425,198 @@ const handIdx = (hand, ref) => {
     },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom'];
+  /* ---------- Хекс ---------- */
+  const HX_N = 9;
+  const HX_NB = [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]];
+  function hxPath(b, p) {
+    /* p=0 соединяет левый и правый край, p=1 верх и низ; возвращает цепочку клеток или null */
+    const prev = {}, q = [];
+    for (let i = 0; i < HX_N; i++) { const [r, c] = p === 0 ? [i, 0] : [0, i]; if (b[r][c] === p) { prev[r * HX_N + c] = -1; q.push([r, c]); } }
+    while (q.length) {
+      const [r, c] = q.shift();
+      if ((p === 0 && c === HX_N - 1) || (p === 1 && r === HX_N - 1)) {
+        const path = []; let k = r * HX_N + c;
+        while (k !== -1) { path.push([Math.floor(k / HX_N), k % HX_N]); k = prev[k]; }
+        return path;
+      }
+      for (const [dr, dc] of HX_NB) {
+        const y = r + dr, x = c + dc;
+        if (y < 0 || x < 0 || y >= HX_N || x >= HX_N || b[y][x] !== p || prev[y * HX_N + x] !== undefined) continue;
+        prev[y * HX_N + x] = r * HX_N + c; q.push([y, x]);
+      }
+    }
+    return null;
+  }
+  G.hex = {
+    id: 'hex',
+    title: 'Хекс',
+    blurb: 'Соедините свои стороны цепочкой шестиугольников.',
+    rules: 'Поле из шестиугольников 9 на 9. Первый игрок соединяет цепочкой своих камней левый и правый край, второй игрок верхний и нижний. За ход ставится один камень на любую свободную клетку. Ничьих в хексе не бывает: побеждает тот, кто первым замкнёт свою цепочку.',
+    seatLabels: ['Красные (слева направо)', 'Синие (сверху вниз)'],
+    meta: ['strategy classic', 'hex шестиугольники соединить'],
+    N: HX_N, path: hxPath,
+    init() { return { board: Array.from({ length: HX_N }, () => Array(HX_N).fill(null)), turn: 0, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !int(m.r, 0, HX_N - 1) || !int(m.c, 0, HX_N - 1)) return 'Неверный ход';
+      if (s.board[m.r][m.c] !== null) return 'Клетка занята';
+      s.board[m.r][m.c] = p; s.last = [m.r, m.c];
+      G.hex.settle(s);
+      if (!s.over) s.turn = 1 - p;
+      return null;
+    },
+    settle(s) {
+      s.over = false; s.winner = null;
+      for (const p of [0, 1]) if (hxPath(s.board, p)) { s.over = true; s.winner = p; }
+    },
+    view(s) {
+      const w = s.over ? hxPath(s.board, s.winner) : null;
+      return { board: s.board.map((r) => r.slice()), turn: s.turn, over: s.over, winner: s.winner, last: s.last, line: w, n: HX_N };
+    },
+  };
+
+  /* ---------- Сим ---------- */
+  const SIM_E = []; for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) SIM_E.push([a, b]);
+  const simEdge = (a, b) => SIM_E.findIndex((e) => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
+  function simTri(edges, p) {
+    for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) for (let c = b + 1; c < 6; c++) {
+      if (edges[simEdge(a, b)] === p && edges[simEdge(b, c)] === p && edges[simEdge(a, c)] === p) return [simEdge(a, b), simEdge(b, c), simEdge(a, c)];
+    }
+    return null;
+  }
+  G.sim = {
+    id: 'sim',
+    title: 'Сим',
+    blurb: 'Не соединяйте свои линии в треугольник.',
+    rules: 'Шесть точек, между ними 15 возможных линий. Игроки по очереди проводят линию своего цвета между двумя точками. Кто первым замкнёт треугольник из трёх своих линий, тот проигрывает. Линии другого цвета не считаются. Ничьей в этой игре не бывает.',
+    seatLabels: null,
+    meta: ['strategy', 'сим треугольник линии точки'],
+    edges: SIM_E, edge: simEdge, tri: simTri,
+    init() { return { edges: Array(15).fill(null), turn: 0, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !int(m.e, 0, 14)) return 'Неверный ход';
+      if (s.edges[m.e] !== null) return 'Линия уже проведена';
+      s.edges[m.e] = p; s.last = m.e;
+      G.sim.settle(s);
+      if (!s.over) s.turn = 1 - p;
+      return null;
+    },
+    settle(s) {
+      s.over = false; s.winner = null;
+      for (const p of [0, 1]) { const t = simTri(s.edges, p); if (t) { s.over = true; s.winner = 1 - p; s.tri = t; } }
+      if (!s.over) s.tri = null;
+      else if (s.edges.every((x) => x !== null) && !s.tri) { s.over = true; s.winner = -1; }
+    },
+    view(s) { return { edges: s.edges.slice(), turn: s.turn, over: s.over, winner: s.winner, last: s.last, tri: s.tri || null }; },
+  };
+
+  /* ---------- Большие крестики-нолики ---------- */
+  const UT_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  const utWin = (c) => { for (const l of UT_LINES) if (c[l[0]] !== null && c[l[0]] !== 'd' && c[l[0]] === c[l[1]] && c[l[1]] === c[l[2]]) return c[l[0]]; return null; };
+  const utFull = (c) => c.every((x) => x !== null);
+  const utOpen = (s, b) => s.big[b] === null && !s.cells[b].every((x) => x !== null);
+  G.utt = {
+    id: 'utt',
+    title: 'Большие крестики-нолики',
+    blurb: 'Девять полей, и каждый ход отправляет соперника на следующее.',
+    rules: 'Большое поле состоит из девяти малых. Клетка, в которую вы ходите на малом поле, определяет, на каком малом поле должен ходить соперник. Выигранное малое поле становится вашим. Чтобы победить, выиграйте три малых поля в ряд. Если нужное поле уже занято или заполнено, соперник ходит на любом свободном.',
+    seatLabels: null,
+    meta: ['strategy', 'крестики нолики ультимативные ultimate'],
+    open: utOpen, winOf: utWin,
+    init() { return { cells: Array.from({ length: 9 }, () => Array(9).fill(null)), big: Array(9).fill(null), next: -1, turn: 0, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !int(m.b, 0, 8) || !int(m.i, 0, 8)) return 'Неверный ход';
+      if (s.next !== -1 && s.next !== m.b && utOpen(s, s.next)) return 'Нужно ходить на выделенном поле';
+      if (!utOpen(s, m.b)) return 'Это поле уже закрыто';
+      if (s.cells[m.b][m.i] !== null) return 'Клетка занята';
+      s.cells[m.b][m.i] = p; s.last = [m.b, m.i];
+      const w = utWin(s.cells[m.b]);
+      if (w !== null) s.big[m.b] = w; else if (utFull(s.cells[m.b])) s.big[m.b] = 'd';
+      s.next = utOpen(s, m.i) ? m.i : -1;
+      G.utt.settle(s);
+      if (!s.over) s.turn = 1 - p;
+      return null;
+    },
+    settle(s) {
+      s.over = false; s.winner = null;
+      const w = utWin(s.big);
+      if (w !== null) { s.over = true; s.winner = w; return; }
+      if (s.big.every((x) => x !== null)) {
+        s.over = true;
+        const a = s.big.filter((x) => x === 0).length, b = s.big.filter((x) => x === 1).length;
+        s.winner = a > b ? 0 : a < b ? 1 : -1;
+      }
+    },
+    view(s) {
+      const forced = s.next !== -1 && utOpen(s, s.next) ? s.next : -1;
+      return { cells: s.cells.map((r) => r.slice()), big: s.big.slice(), next: forced, turn: s.turn, over: s.over, winner: s.winner, last: s.last };
+    },
+  };
+
+  /* ---------- Конь ---------- */
+  const KN_D = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  const knMoves = (s) => KN_D.map(([dr, dc]) => [s.pos[0] + dr, s.pos[1] + dc]).filter(([r, c]) => r >= 0 && c >= 0 && r < 8 && c < 8 && s.used[r][c] === null);
+  G.knight = {
+    id: 'knight',
+    title: 'Конь',
+    blurb: 'Двигайте одного коня по очереди, пока у соперника не кончатся ходы.',
+    rules: 'На шахматной доске стоит один конь. Игроки по очереди переставляют его ходом коня на клетку, где он ещё не был. Клетка, которую конь покинул, закрывается. Кто не может сделать ход, тот проигрывает.',
+    seatLabels: null,
+    meta: ['strategy', 'конь шахматная доска ходы'],
+    moves: knMoves,
+    init() {
+      const used = Array.from({ length: 8 }, () => Array(8).fill(null));
+      const pos = [rnd(8), rnd(8)];
+      used[pos[0]][pos[1]] = -1;
+      return { pos, used, turn: 0, over: false, winner: null, count: 0 };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !int(m.r, 0, 7) || !int(m.c, 0, 7)) return 'Неверный ход';
+      if (!knMoves(s).some(([r, c]) => r === m.r && c === m.c)) return 'Так конь не ходит или клетка закрыта';
+      s.used[s.pos[0]][s.pos[1]] = p;
+      s.pos = [m.r, m.c]; s.used[m.r][m.c] = -1; s.count++;
+      s.turn = 1 - p;
+      G.knight.settle(s);
+      return null;
+    },
+    settle(s) {
+      s.over = false; s.winner = null;
+      if (!knMoves(s).length) { s.over = true; s.winner = 1 - s.turn; }
+    },
+    view(s) { return { pos: s.pos.slice(), used: s.used.map((r) => r.slice()), turn: s.turn, over: s.over, winner: s.winner, count: s.count, moves: knMoves(s) }; },
+  };
+
+  /* ---------- Сто ---------- */
+  G.hundred = {
+    id: 'hundred',
+    title: 'Сто',
+    blurb: 'Прибавляйте от 1 до 10, кто первым наберёт 100, тот победил.',
+    rules: 'Счёт начинается с нуля. За ход игрок прибавляет к общей сумме число от 1 до 10. Кто первым доведёт сумму ровно до 100, тот побеждает. Есть выигрышная стратегия, но её нужно найти.',
+    seatLabels: null,
+    meta: ['strategy', 'сто сумма числа считалка'],
+    init() { return { total: 0, goal: 100, max: 10, turn: 0, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !int(m.n, 1, s.max)) return 'Прибавьте число от 1 до ' + s.max;
+      if (s.total + m.n > s.goal) return 'Сумма не может быть больше ' + s.goal;
+      s.total += m.n; s.last = { p, n: m.n };
+      G.hundred.settle(s);
+      if (!s.over) s.turn = 1 - p;
+      return null;
+    },
+    settle(s) { if (s.total >= s.goal && s.last) { s.over = true; s.winner = s.last.p; } else { s.over = false; s.winner = null; } },
+    view(s) { return { total: s.total, goal: s.goal, max: s.max, turn: s.turn, over: s.over, winner: s.winner, last: s.last }; },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);

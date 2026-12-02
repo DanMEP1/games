@@ -21,7 +21,7 @@
     return { key, label: label.replace(/\s*\([^)]*\)/, (x) => (/\d-\d|\d+-\d+/.test(x) ? x : '')), type: 'num', min: w ? w[0] : min, max: w ? w[1] : max };
   };
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred'];
   const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'mills', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
@@ -296,6 +296,66 @@
     { id: 'play_boom', kind: 'action', title: 'Назвать слово за игрока', games: ['boom'], params: [SEAT, { key: 'text', label: 'Слово', type: 'text', max: 6 }],
       desc: 'Слово засчитывается так, будто его назвал сам игрок, если оно подходит.' },
 
+    /* ----- хекс ----- */
+    { id: 'hex_stone', kind: 'action', title: 'Поставить камень игрока', games: ['hex'], params: [SEAT, num('row', 'Ряд (1-9)', 1, 9), num('col', 'Колонка (1-9)', 1, 9)],
+      desc: 'Камень ставится на клетку, даже если там уже стоит чужой. Итог пересчитывается.' },
+    { id: 'hex_clear', kind: 'action', title: 'Убрать камень с клетки', games: ['hex'], params: [num('row', 'Ряд (1-9)', 1, 9), num('col', 'Колонка (1-9)', 1, 9)],
+      desc: 'Клетка становится свободной.' },
+    { id: 'hex_swap', kind: 'action', title: 'Поменять цвета камней', games: ['hex'], params: [],
+      desc: 'Все красные камни становятся синими и наоборот. Стороны игроков остаются прежними.' },
+    { id: 'hex_center', kind: 'persistent', title: 'Запретить центр поля', games: ['hex'], params: [],
+      desc: 'Нельзя ставить камни в центральную клетку.' },
+    { id: 'play_hex', kind: 'action', title: 'Сходить за игрока', games: ['hex'], params: [SEAT, num('row', 'Ряд (1-9)', 1, 9), num('col', 'Колонка (1-9)', 1, 9)],
+      desc: 'Игрок ставит камень на свободную клетку.' },
+
+    /* ----- сим ----- */
+    { id: 'sim_paint', kind: 'action', title: 'Провести линию за игрока', games: ['sim'], params: [SEAT, num('a', 'Первая точка (1-6)', 1, 6), num('b', 'Вторая точка (1-6)', 1, 6)],
+      desc: 'Линия получает цвет игрока, даже если она уже была проведена. Итог пересчитывается.' },
+    { id: 'sim_erase', kind: 'action', title: 'Стереть линию', games: ['sim'], params: [num('a', 'Первая точка (1-6)', 1, 6), num('b', 'Вторая точка (1-6)', 1, 6)],
+      desc: 'Линия между точками исчезает.' },
+    { id: 'sim_recolor', kind: 'action', title: 'Перекрасить случайную линию', games: ['sim'], params: [],
+      desc: 'Одна из проведённых линий меняет цвет на противоположный.' },
+    { id: 'sim_win', kind: 'persistent', title: 'Треугольник приносит победу', games: ['sim'], params: [],
+      desc: 'Правило наоборот: кто замкнул треугольник, тот выиграл.' },
+    { id: 'play_sim', kind: 'action', title: 'Сходить за игрока', games: ['sim'], params: [SEAT, num('a', 'Первая точка (1-6)', 1, 6), num('b', 'Вторая точка (1-6)', 1, 6)],
+      desc: 'Игрок проводит свою линию между точками.' },
+
+    /* ----- большие крестики-нолики ----- */
+    { id: 'utt_free', kind: 'action', title: 'Разрешить ходить на любом поле', games: ['utt'], params: [],
+      desc: 'Принудительное поле для следующего хода снимается.' },
+    { id: 'utt_force', kind: 'action', title: 'Отправить на конкретное поле', games: ['utt'], params: [num('board', 'Малое поле (1-9)', 1, 9)],
+      desc: 'Следующий ход должен быть на этом поле, если оно ещё открыто.' },
+    { id: 'utt_claim', kind: 'action', title: 'Отдать малое поле игроку', games: ['utt'], params: [SEAT, num('board', 'Малое поле (1-9)', 1, 9)],
+      desc: 'Малое поле засчитывается игроку. Итог пересчитывается.' },
+    { id: 'utt_clear', kind: 'action', title: 'Очистить малое поле', games: ['utt'], params: [num('board', 'Малое поле (1-9)', 1, 9)],
+      desc: 'Все клетки малого поля становятся пустыми, и оно снова открыто.' },
+    { id: 'play_utt', kind: 'action', title: 'Сходить за игрока', games: ['utt'], params: [SEAT, num('board', 'Малое поле (1-9)', 1, 9), num('cell', 'Клетка (1-9)', 1, 9)],
+      desc: 'Ход выполняется по обычным правилам.' },
+
+    /* ----- конь ----- */
+    { id: 'knight_block', kind: 'action', title: 'Закрыть клетку', games: ['knight'], params: [num('row', 'Ряд (1-8)', 1, 8), num('col', 'Колонка (1-8)', 1, 8)],
+      desc: 'Конь больше не может встать на эту клетку.' },
+    { id: 'knight_open', kind: 'action', title: 'Открыть клетку', games: ['knight'], params: [num('row', 'Ряд (1-8)', 1, 8), num('col', 'Колонка (1-8)', 1, 8)],
+      desc: 'Закрытая клетка снова доступна.' },
+    { id: 'knight_jump', kind: 'action', title: 'Переставить коня', games: ['knight'], params: [num('row', 'Ряд (1-8)', 1, 8), num('col', 'Колонка (1-8)', 1, 8)],
+      desc: 'Конь оказывается на клетке, а старая клетка закрывается. Очередь сохраняется.' },
+    { id: 'knight_reset', kind: 'action', title: 'Открыть все клетки', games: ['knight'], params: [],
+      desc: 'Закрытые клетки становятся свободными, конь остаётся на месте.' },
+    { id: 'play_knight', kind: 'action', title: 'Сходить за игрока', games: ['knight'], params: [SEAT, num('row', 'Ряд (1-8)', 1, 8), num('col', 'Колонка (1-8)', 1, 8)],
+      desc: 'Конь идёт на выбранную клетку, если так можно.' },
+
+    /* ----- сто ----- */
+    { id: 'hundred_set', kind: 'action', title: 'Задать сумму', games: ['hundred'], params: [num('n', 'Новая сумма', 0, 99)],
+      desc: 'Текущая сумма заменяется. Если она достигла цели, партия заканчивается.' },
+    { id: 'hundred_goal', kind: 'action', title: 'Изменить цель', games: ['hundred'], params: [num('n', 'Новая цель', 10, 999)],
+      desc: 'Выигрывает тот, кто доведёт сумму до новой цели.' },
+    { id: 'hundred_max', kind: 'action', title: 'Изменить максимальную прибавку', games: ['hundred'], params: [num('n', 'Максимум за ход', 2, 20)],
+      desc: 'Максимальное число, которое можно прибавить за один ход.' },
+    { id: 'hundred_limit', kind: 'persistent', title: 'Игроку нельзя брать больше N', games: ['hundred'], params: [SEAT, num('max', 'Не больше', 1, 10)],
+      desc: 'Ограничение действует только на выбранного игрока.' },
+    { id: 'play_hundred', kind: 'action', title: 'Прибавить за игрока', games: ['hundred'], params: [SEAT, num('n', 'Сколько прибавить', 1, 20)],
+      desc: 'Прибавка по обычным правилам.' },
+
     /* ----- домино ----- */
     { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
       desc: 'Игрок видит все кости соперника.' },
@@ -423,6 +483,8 @@
         if (x && x.toUpperCase() === mod.params.piece) return 'Администратор запретил вам ходить этой фигурой';
       }
       if (mod.id === 'nim_limit' && gameId === 'nim' && mod.params.seat === p && m && Number.isInteger(m.n) && m.n > mod.params.max) return 'Администратор разрешил брать не больше ' + mod.params.max;
+      if (mod.id === 'hex_center' && gameId === 'hex' && m && m.r === 4 && m.c === 4) return 'Центр поля закрыт администратором';
+      if (mod.id === 'hundred_limit' && gameId === 'hundred' && mod.params.seat === p && m && Number.isInteger(m.n) && m.n > mod.params.max) return 'Администратор разрешил вам прибавлять не больше ' + mod.params.max;
       if (mod.id === 'hang_nowords' && gameId === 'hang' && m && m.word !== undefined && s.phase === 'play') return 'Администратор разрешил называть только буквы';
       if (mod.id === 'dk_limit' && gameId === 'durak' && m && m.attack && s.table.length >= mod.params.n) return 'Лимит карт на столе: ' + mod.params.n;
       if (mod.id === 'gm_radius' && gameId === 'gomoku' && m && Number.isInteger(m.r) && Number.isInteger(m.c)) {
@@ -441,7 +503,7 @@
   /* Вызывается после успешного хода игрока p: мизер, пропуск хода и дополнительные ходы. */
   M.after = (gameId, s, p, mods) => {
     mods = mods || [];
-    if (s.over && s.winner !== null && s.winner !== -1 && mods.some((m) => m.id === 'misere')) s.winner = 1 - s.winner;
+    if (s.over && s.winner !== null && s.winner !== -1 && mods.some((m) => m.id === 'misere' || (m.id === 'sim_win' && gameId === 'sim'))) s.winner = 1 - s.winner;
     if (s.over) return;
     if (M.inSetup(gameId, s)) return;
     const g = G[gameId];
@@ -483,6 +545,54 @@
     if (gameId === 'boom') return (seat === undefined ? s.turn : seat) === s.turn ? { pass: true } : null;
     const g = G[gameId], p = seat === undefined ? s.turn : seat;
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    if (gameId === 'hex') {
+      const N = g.N, b = s.board, cells = [];
+      const nb = (r, c, who) => [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]].filter(([dr, dc]) => b[r + dr] && b[r + dr][c + dc] === who).length;
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (b[r][c] === null) {
+        const mid = 8 - Math.abs(r - 4) - Math.abs(c - 4);
+        cells.push([mid + nb(r, c, p) * 3 + nb(r, c, 1 - p) * 2 + Math.random() * 5, r, c]);
+      }
+      if (!cells.length) return null;
+      cells.sort((x, y) => y[0] - x[0]);
+      return { r: cells[0][1], c: cells[0][2] };
+    }
+    if (gameId === 'sim') {
+      const free = []; s.edges.forEach((x, i) => { if (x === null) free.push(i); });
+      if (!free.length) return null;
+      const safe = free.filter((i) => { const t = s.edges.slice(); t[i] = p; return !g.tri(t, p); });
+      return { e: pick(safe.length ? safe : free) };
+    }
+    if (gameId === 'utt') {
+      const mv = [];
+      for (let b = 0; b < 9; b++) {
+        if (!g.open(s, b) || (s.next !== -1 && g.open(s, s.next) && s.next !== b)) continue;
+        for (let i = 0; i < 9; i++) if (s.cells[b][i] === null) mv.push({ b, i });
+      }
+      if (!mv.length) return null;
+      const score = (x) => {
+        const c = s.cells[x.b].slice();
+        let sc = Math.random();
+        c[x.i] = p; if (g.winOf(c) === p) sc += 10;
+        c[x.i] = 1 - p; if (g.winOf(c) === 1 - p) sc += 6;
+        if (x.i === 4) sc += 1;
+        if (!g.open(s, x.i) || s.cells[x.i].every((y) => y !== null)) sc -= 2;
+        return sc;
+      };
+      mv.sort((x, y) => score(y) - score(x));
+      return mv[0];
+    }
+    if (gameId === 'knight') {
+      const mv = g.moves(s);
+      if (!mv.length) return null;
+      const after = (r, c) => { const t = { pos: [r, c], used: s.used.map((row) => row.slice()) }; t.used[s.pos[0]][s.pos[1]] = p; t.used[r][c] = -1; return g.moves(t).length; };
+      const sc = mv.map(([r, c]) => [after(r, c) + Math.random() * 0.5, r, c]).sort((x, y) => x[0] - y[0]);
+      return { r: sc[0][1], c: sc[0][2] };
+    }
+    if (gameId === 'hundred') {
+      let n = (s.goal - s.total) % (s.max + 1);
+      if (n === 0) n = 1 + Math.floor(Math.random() * Math.min(s.max, s.goal - s.total));
+      return { n: Math.min(n, s.goal - s.total) };
+    }
     if (gameId === 'ttt') { const e = []; s.board.forEach((x, i) => { if (x === null) e.push({ i }); }); return e.length ? pick(e) : null; }
     if (gameId === 'c4') { const e = []; for (let c = 0; c < 7; c++) if (s.board[0][c] === null) e.push({ c }); return e.length ? pick(e) : null; }
     if (gameId === 'reversi') { const l = g.legal(s.board, p); if (!l.length) return null; const [r, c] = pick(l); return { r, c }; }
@@ -645,6 +755,11 @@
       v.table = v.table.map((t) => ({ a: BACK(), d: t.d ? BACK() : null }));
       v.oppHand = null;
     }
+    else if (gameId === 'hex') { v.board = nulls(9, 9); v.last = null; v.line = null; }
+    else if (gameId === 'sim') { v.edges = Array(15).fill(null); v.last = null; v.tri = null; }
+    else if (gameId === 'utt') { v.cells = Array.from({ length: 9 }, () => Array(9).fill(null)); v.big = Array(9).fill(null); v.last = null; }
+    else if (gameId === 'knight') { v.used = nulls(8, 8); v.moves = []; }
+    else if (gameId === 'hundred') { v.total = 0; v.last = null; }
     v.blind = true;
   }
 
@@ -920,6 +1035,47 @@
       case 'boom_life': s.lives[a.seat] = Math.min(5, s.lives[a.seat] + 1); G.boom.settle(s); return null;
       case 'boom_hit': G.boom.explode(s, a.seat); return null;
       case 'play_boom': return playAs('boom', s, a.seat, { word: a.text });
+      case 'hex_stone': {
+        const r = a.row - 1, c = a.col - 1; s.board[r][c] = a.seat; s.last = [r, c]; G.hex.settle(s); return null;
+      }
+      case 'hex_clear': { s.board[a.row - 1][a.col - 1] = null; G.hex.settle(s); return null; }
+      case 'hex_swap': { s.board = s.board.map((row) => row.map((x) => (x === null ? null : 1 - x))); G.hex.settle(s); return null; }
+      case 'play_hex': return playAs('hex', s, a.seat, { r: a.row - 1, c: a.col - 1 });
+
+      case 'sim_paint': {
+        if (a.a === a.b) return 'Нужны две разные точки';
+        s.edges[G.sim.edge(a.a - 1, a.b - 1)] = a.seat; G.sim.settle(s); return null;
+      }
+      case 'sim_erase': {
+        if (a.a === a.b) return 'Нужны две разные точки';
+        s.edges[G.sim.edge(a.a - 1, a.b - 1)] = null; G.sim.settle(s); return null;
+      }
+      case 'sim_recolor': {
+        const used = s.edges.map((x, i) => (x === null ? -1 : i)).filter((i) => i >= 0);
+        if (!used.length) return 'Линий ещё нет';
+        const i = used[Math.floor(Math.random() * used.length)]; s.edges[i] = 1 - s.edges[i]; G.sim.settle(s); return null;
+      }
+      case 'play_sim': {
+        if (a.a === a.b) return 'Нужны две разные точки';
+        return playAs('sim', s, a.seat, { e: G.sim.edge(a.a - 1, a.b - 1) });
+      }
+
+      case 'utt_free': s.next = -1; return null;
+      case 'utt_force': s.next = a.board - 1; return null;
+      case 'utt_claim': { s.big[a.board - 1] = a.seat; G.utt.settle(s); return null; }
+      case 'utt_clear': { const b = a.board - 1; s.cells[b] = Array(9).fill(null); s.big[b] = null; G.utt.settle(s); return null; }
+      case 'play_utt': return playAs('utt', s, a.seat, { b: a.board - 1, i: a.cell - 1 });
+
+      case 'knight_block': { const r = a.row - 1, c = a.col - 1; if (s.pos[0] === r && s.pos[1] === c) return 'Там стоит конь'; s.used[r][c] = 9; G.knight.settle(s); return null; }
+      case 'knight_open': { const r = a.row - 1, c = a.col - 1; if (s.pos[0] === r && s.pos[1] === c) return 'Там стоит конь'; s.used[r][c] = null; G.knight.settle(s); return null; }
+      case 'knight_jump': { s.used[s.pos[0]][s.pos[1]] = 9; s.pos = [a.row - 1, a.col - 1]; s.used[s.pos[0]][s.pos[1]] = -1; G.knight.settle(s); return null; }
+      case 'knight_reset': { s.used = s.used.map((row) => row.map((x) => (x === -1 ? -1 : null))); G.knight.settle(s); return null; }
+      case 'play_knight': return playAs('knight', s, a.seat, { r: a.row - 1, c: a.col - 1 });
+
+      case 'hundred_set': s.total = Math.min(a.n, s.goal); G.hundred.settle(s); return null;
+      case 'hundred_goal': s.goal = a.n; G.hundred.settle(s); return null;
+      case 'hundred_max': s.max = a.n; return null;
+      case 'play_hundred': return playAs('hundred', s, a.seat, { n: a.n });
       case 'hang_life': s.wrong = Math.max(0, s.wrong - a.n); return null;
       case 'hang_hit': { s.wrong = Math.min(G.hang.max, s.wrong + a.n); G.hang.settle(s); return null; }
       case 'hang_word': {
