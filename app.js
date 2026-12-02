@@ -29,8 +29,56 @@
   const peerOpts = () => CFG.PEER_OPTIONS || {};
 
   /* ---------- лобби ---------- */
+  const CATS = [['all', 'Все'], ['classic', 'Классика'], ['strategy', 'Стратегия'], ['cards', 'Карты'], ['words', 'Слова'], ['guess', 'Угадайка'], ['luck', 'Кости и удача']];
+  const META = {
+    ttt: ['strategy classic', 'крестики нолики'], c4: ['strategy classic', 'connect four'], reversi: ['strategy classic', 'othello отелло'],
+    checkers: ['classic strategy', 'шашки дамки'], bs: ['classic guess', 'морской бой корабли'], durak: ['cards classic', 'карточная колода'],
+    gomoku: ['strategy', 'пять в ряд'], dots: ['strategy', 'точки квадраты'], rps: ['luck guess', 'камень ножницы бумага'],
+    bulls: ['guess', 'число цифры'], domino: ['luck classic', 'кости'], bj21: ['cards luck', 'очко двадцать одно блэкджек'],
+    ladder: ['words', 'слова меняем букву'], chess: ['classic strategy', 'шахматы король ферзь'], bus: ['cards guess', 'угадай карту автобус'],
+    kalah: ['classic strategy', 'манкала камни'], nim: ['strategy', 'камни кучи'], memory: ['guess', 'карточки пары память'],
+    mills: ['classic strategy', 'мельница'], hang: ['words guess', 'виселица буквы'], boom: ['words', 'бомба слог'],
+  };
+  const lq = (x) => String(x || '').toLowerCase().replace(/ё/g, 'е');
+  const lobbyF = { q: '', cat: 'all', solo: false, local: false };
+  try { Object.assign(lobbyF, JSON.parse(sessionStorage.getItem('lobbyF') || '{}')); } catch (e) { /* без сохранения */ }
+  const saveF = () => { try { sessionStorage.setItem('lobbyF', JSON.stringify(lobbyF)); } catch (e) { /* ignore */ } };
+  const gameMeta = (id) => {
+    const m = (G[id].meta || META[id] || ['', '']);
+    return { cats: m[0].split(' '), words: m[1] || '', solo: !!G[id].initAlone, local: LOCAL_OK.includes(id) };
+  };
+  function applyLobbyFilter() {
+    const q = lq(lobbyF.q).trim();
+    let n = 0;
+    document.querySelectorAll('#games .game').forEach((el) => {
+      const id = el.dataset.id, m = gameMeta(id);
+      const hay = lq(G[id].title + ' ' + G[id].blurb + ' ' + m.words);
+      const ok = (!q || q.split(/\s+/).every((w) => hay.includes(w))) && (lobbyF.cat === 'all' || m.cats.includes(lobbyF.cat)) && (!lobbyF.solo || m.solo) && (!lobbyF.local || m.local);
+      el.hidden = !ok;
+      if (ok) n++;
+    });
+    $('gCount').textContent = n === G.order.length ? 'Игр: ' + n : 'Найдено: ' + n + ' из ' + G.order.length;
+    $('gEmpty').hidden = n > 0;
+    document.querySelectorAll('#gFilters [data-cat]').forEach((b) => { const on = b.dataset.cat === lobbyF.cat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $('fSolo').classList.toggle('on', lobbyF.solo); $('fSolo').setAttribute('aria-pressed', lobbyF.solo);
+    $('fLocal').classList.toggle('on', lobbyF.local); $('fLocal').setAttribute('aria-pressed', lobbyF.local);
+    $('gClear').hidden = !(q || lobbyF.cat !== 'all' || lobbyF.solo || lobbyF.local);
+    saveF();
+  }
   function buildLobby() {
     const box = $('games');
+    const bar = h('div', { class: 'gbar' },
+      h('input', { id: 'gSearch', type: 'search', class: 'gsearch', placeholder: 'Поиск игры', autocomplete: 'off', 'aria-label': 'Поиск игры', value: lobbyF.q,
+        oninput: (e) => { lobbyF.q = e.target.value; applyLobbyFilter(); } }),
+      h('div', { class: 'gfilters', id: 'gFilters', role: 'group', 'aria-label': 'Фильтры' },
+        CATS.map(([k, t]) => h('button', { type: 'button', class: 'fchip', 'data-cat': k, onclick: () => { lobbyF.cat = k; applyLobbyFilter(); } }, t)),
+        h('span', { class: 'fsep' }),
+        h('button', { type: 'button', class: 'fchip', id: 'fSolo', onclick: () => { lobbyF.solo = !lobbyF.solo; applyLobbyFilter(); } }, 'Можно одному'),
+        h('button', { type: 'button', class: 'fchip', id: 'fLocal', onclick: () => { lobbyF.local = !lobbyF.local; applyLobbyFilter(); } }, 'На одном устройстве')),
+      h('div', { class: 'gmeta' }, h('span', { id: 'gCount' }),
+        h('button', { type: 'button', class: 'linkbtn', id: 'gClear', onclick: () => { lobbyF.q = ''; lobbyF.cat = 'all'; lobbyF.solo = false; lobbyF.local = false; $('gSearch').value = ''; applyLobbyFilter(); } }, 'Сбросить фильтры')));
+    box.before(bar);
+    box.after(h('p', { class: 'gempty', id: 'gEmpty', hidden: true }, 'Ничего не найдено. Попробуйте другое слово или сбросьте фильтры.'));
     G.order.forEach((id) => {
       const g = G[id];
       const acts = h('div', { class: 'acts' },
@@ -38,8 +86,9 @@
       if (g.initAlone) acts.append(h('button', { class: 'btn', type: 'button', onclick: () => startSolo(id, true) }, 'Играть одному'));
       acts.append(h('button', { class: 'btn', type: 'button', onclick: () => startSolo(id) }, 'Против компьютера'));
       if (LOCAL_OK.includes(id)) acts.append(h('button', { class: 'btn', type: 'button', onclick: () => startLocal(id) }, 'За одним устройством'));
-      box.append(h('article', { class: 'game' }, h('div', { class: 'ico' }, R.icon(id)), h('div', null, h('h3', null, g.title), h('p', null, g.blurb)), acts));
+      box.append(h('article', { class: 'game', 'data-id': id }, h('div', { class: 'ico' }, R.icon(id)), h('div', null, h('h3', null, g.title), h('p', null, g.blurb)), acts));
     });
+    applyLobbyFilter();
   }
 
   function showLobby(err) {
