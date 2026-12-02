@@ -35,6 +35,7 @@
       const g = G[id];
       const acts = h('div', { class: 'acts' },
         h('button', { class: 'btn primary', type: 'button', onclick: () => startHost(id) }, 'Создать стол'));
+      if (g.initAlone) acts.append(h('button', { class: 'btn', type: 'button', onclick: () => startSolo(id, true) }, 'Играть одному'));
       acts.append(h('button', { class: 'btn', type: 'button', onclick: () => startSolo(id) }, 'Против компьютера'));
       if (LOCAL_OK.includes(id)) acts.append(h('button', { class: 'btn', type: 'button', onclick: () => startLocal(id) }, 'За одним устройством'));
       box.append(h('article', { class: 'game' }, h('div', { class: 'ico' }, R.icon(id)), h('div', null, h('h3', null, g.title), h('p', null, g.blurb)), acts));
@@ -70,10 +71,10 @@
   }
 
   /* ---------- против компьютера ---------- */
-  function startSolo(id) {
+  function startSolo(id, alone) {
     const fake = { open: true, send() {}, close() {} };
     S = {
-      role: 'host', solo: true, gameId: id, code: '', peer: null, state: G[id].init(), guest: fake,
+      role: 'host', solo: true, alone: !!alone, gameId: id, code: '', peer: null, state: alone ? G[id].initAlone() : G[id].init(), guest: fake,
       mods: [], uid: 0, hist: [], announce: true, admins: new Set(), pending: new Map(), fails: new Map(), ready: true,
       teacher: null, tTimeout: 0, patrol: 0, deadline: 0, moves: 0, lastMoves: -1, aiAt: 0,
     };
@@ -82,7 +83,7 @@
 
   /* Компьютер ходит с небольшой задержкой, как будто думает. */
   function aiTick() {
-    if (!S || !S.solo || !S.state || S.state.over) return;
+    if (!S || !S.solo || S.alone || !S.state || S.state.over) return;
     if (S.mods.some((x) => x.id === 'pause')) return;
     const seat = guestSeat();
     if (!M.aiSeats(S.gameId, S.state).includes(seat)) { S.aiAt = 0; return; }
@@ -537,7 +538,7 @@
     } else if (S.role === 'host') {
       const on = !!(S.guest && S.guest.open);
       const hs = hostSeat();
-      seats.append(chip(hs === 0 ? c0 : c1, 'Вы: ' + L[hs], true), chip(hs === 0 ? c1 : c0, S.solo ? 'Компьютер: ' + L[1 - hs] : on ? 'Соперник: ' + L[1 - hs] : 'Ждём соперника', on));
+      seats.append(chip(hs === 0 ? c0 : c1, 'Вы: ' + L[hs], true), chip(hs === 0 ? c1 : c0, S.alone ? 'Одиночная игра' : S.solo ? 'Компьютер: ' + L[1 - hs] : on ? 'Соперник: ' + L[1 - hs] : 'Ждём соперника', on));
       if (S.admins.size) seats.append(chip('var(--accent)', 'Админ на столе', false));
     } else {
       seats.append(chip(S.seat === 0 ? c0 : c1, 'Вы: ' + L[S.seat], true), chip(S.seat === 0 ? c1 : c0, S.lost ? 'Хозяин не на связи' : 'Хозяин на связи', !S.lost));

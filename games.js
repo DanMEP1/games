@@ -625,7 +625,11 @@ const handIdx = (hand, ref) => {
     free: (m) => !!(m && (m.secret || m.random)),
     score: bcScore,
     valid: bcValid,
-    init() { return { phase: 'setup', secrets: [null, null], guesses: [[], []], hints: [[], []], turn: 0, over: false, winner: null }; },
+    init(prev) {
+      if (prev && prev.alone) return G.bulls.initAlone();
+      return { phase: 'setup', secrets: [null, null], guesses: [[], []], hints: [[], []], turn: 0, over: false, winner: null };
+    },
+    initAlone() { return { phase: 'play', secrets: [null, bcRandom()], guesses: [[], []], hints: [[], []], turn: 0, over: false, winner: null, alone: true }; },
     move(s, p, m) {
       if (s.over) return 'Партия окончена';
       if (!m) return 'Неверный ход';
@@ -642,7 +646,7 @@ const handIdx = (hand, ref) => {
       const r = bcScore(s.secrets[1 - p], m.guess);
       s.guesses[p].push({ g: m.guess, b: r.b, c: r.c });
       if (r.b === 4) { s.over = true; s.winner = p; return null; }
-      s.turn = 1 - p;
+      if (!s.alone) s.turn = 1 - p;
       return null;
     },
     view(s, p) {
@@ -650,7 +654,7 @@ const handIdx = (hand, ref) => {
         phase: s.phase, turn: s.turn, over: s.over, winner: s.winner,
         hasSecret: [s.secrets[0] !== null, s.secrets[1] !== null], mySecret: s.secrets[p],
         myGuesses: s.guesses[p], oppGuesses: s.guesses[1 - p], hints: s.hints[p],
-        oppSecret: s.over ? s.secrets[1 - p] : null,
+        oppSecret: s.over ? s.secrets[1 - p] : null, alone: !!s.alone,
       };
     },
   };
@@ -830,7 +834,9 @@ const handIdx = (hand, ref) => {
       const path = wpath(ch[ch.length - 1], s.target, (w) => used.has(w) || (banned && banned(w)));
       return path && path.length > 1 ? path[1] : null;
     },
-    init() {
+    initAlone() { const s = G.ladder.init(); s.alone = true; return s; },
+    init(prev) {
+      if (prev && prev.alone && !G.ladder._busy) { G.ladder._busy = true; try { return G.ladder.initAlone(); } finally { G.ladder._busy = false; } }
       const pr = PAIRS[rnd(PAIRS.length)];
       const flip = Math.random() < 0.5;
       const a = flip ? pr[1] : pr[0], b = flip ? pr[0] : pr[1];
@@ -852,6 +858,7 @@ const handIdx = (hand, ref) => {
         s.hints[p] = null;
       }
       const reached = ch[ch.length - 1] === s.target;
+      if (s.alone) { if (reached) { s.over = true; s.winner = 0; } return null; }
       if (p === 0) { if (reached) s.done0 = true; s.turn = 1; return null; }
       if (reached) { s.over = true; s.winner = s.done0 ? -1 : 1; }
       else if (s.done0) { s.over = true; s.winner = 0; }
@@ -862,7 +869,7 @@ const handIdx = (hand, ref) => {
       return {
         turn: s.turn, over: s.over, winner: s.winner, start: s.start, target: s.target, best: s.best,
         myChain: s.chains[p].slice(), oppLen: s.chains[1 - p].length - 1, oppChain: s.over ? s.chains[1 - p].slice() : null,
-        oppDone: s.chains[1 - p][s.chains[1 - p].length - 1] === s.target, hint: s.hints[p],
+        oppDone: s.chains[1 - p][s.chains[1 - p].length - 1] === s.target, hint: s.hints[p], alone: !!s.alone,
       };
     },
   };
@@ -1070,9 +1077,10 @@ const handIdx = (hand, ref) => {
     rules: 'У каждого игрока своя серия карт из общей колоды. На каждом этапе нужно угадать следующую карту. Этап 1: красная или чёрная. Этап 2: больше или меньше предыдущей карты. Этап 3: по центру (между двух открытых карт) или сбоку. Этап 4: масть. Туз старший, равная карта считается неверным ответом. Ошиблись: серия сбрасывается, и вы начинаете с первого этапа. Побеждает тот, кто первым пройдёт все четыре этапа. Если первый игрок прошёл первым, второй получает последний ход, и если прошёл тоже, это ничья. Ходите по очереди, один ответ за ход.',
     seatLabels: null,
     busOk, newDeck: busDeck,
-    init() {
-      return { deck: busDeck(), runs: [[], []], fails: [0, 0], last: [null, null], hints: [null, null], done0: false, turn: 0, over: false, winner: null };
+    init(prev) {
+      return { deck: busDeck(), runs: [[], []], fails: [0, 0], last: [null, null], hints: [null, null], done0: false, turn: 0, over: false, winner: null, alone: !!(prev && prev.alone) };
     },
+    initAlone() { return G.bus.init({ alone: true }); },
     take(s) { if (!s.deck.length) s.deck = busDeck(); return s.deck.pop(); },
     move(s, p, m) {
       if (s.over) return 'Партия окончена';
@@ -1094,6 +1102,7 @@ const handIdx = (hand, ref) => {
         s.runs[p] = [];
         s.fails[p]++;
       }
+      if (s.alone) { if (finished) { s.over = true; s.winner = 0; } return null; }
       if (p === 0) { if (finished) s.done0 = true; s.turn = 1; return null; }
       if (finished) { s.over = true; s.winner = s.done0 ? (s.fails[0] < s.fails[1] ? 0 : s.fails[0] > s.fails[1] ? 1 : -1) : 1; }
       else if (s.done0) { s.over = true; s.winner = 0; }
@@ -1104,7 +1113,7 @@ const handIdx = (hand, ref) => {
       return {
         turn: s.turn, over: s.over, winner: s.winner, run: s.runs[p].slice(), oppRun: s.runs[1 - p].slice(),
         fails: s.fails[p], oppFails: s.fails[1 - p], last: s.last[p], oppLast: s.last[1 - p], hint: s.hints[p],
-        oppDone: s.done0 && p === 1, next: null, deckCount: s.deck.length,
+        oppDone: s.done0 && p === 1, next: null, deckCount: s.deck.length, alone: !!s.alone,
       };
     },
   };
@@ -1181,10 +1190,11 @@ const handIdx = (hand, ref) => {
     rules: 'На столе 24 закрытые карточки, это 12 пар. За ход откройте две карточки. Если они одинаковые, пара ваша, и вы ходите ещё раз. Если разные, они остаются открытыми, пока соперник не начнёт свой ход, затем закрываются. Побеждает тот, кто собрал больше пар.',
     seatLabels: null,
     settle(s) { if (memDone(s) && !s.over) { s.over = true; s.winner = s.score[0] > s.score[1] ? 0 : s.score[0] < s.score[1] ? 1 : -1; } },
-    init() {
+    init(prev) {
       const cards = []; for (let i = 0; i < 12; i++) cards.push(i, i);
-      return { cards: shuffle(cards), matched: Array(MEM_N).fill(null), open: [], score: [0, 0], hints: [null, null], turn: 0, over: false, winner: null };
+      return { cards: shuffle(cards), matched: Array(MEM_N).fill(null), open: [], score: [0, 0], hints: [null, null], turn: 0, over: false, winner: null, alone: !!(prev && prev.alone), tries: 0 };
     },
+    initAlone() { return G.memory.init({ alone: true }); },
     move(s, p, m) {
       if (s.over) return 'Партия окончена';
       if (s.turn !== p) return 'Сейчас не ваш ход';
@@ -1197,14 +1207,15 @@ const handIdx = (hand, ref) => {
       s.hints[p] = null;
       if (s.open.length === 2) {
         const [a, b] = s.open;
+        s.tries = (s.tries || 0) + 1;
         if (s.cards[a] === s.cards[b]) { s.matched[a] = s.matched[b] = p; s.score[p]++; s.open = []; G.memory.settle(s); }
-        else s.turn = 1 - p;
+        else if (!s.alone) s.turn = 1 - p;
       }
       return null;
     },
     view(s) {
       const shown = (i) => s.matched[i] !== null || s.open.includes(i);
-      return { cards: s.cards.map((c, i) => (shown(i) ? c : null)), matched: s.matched.slice(), open: s.open.slice(), score: s.score.slice(), turn: s.turn, over: s.over, winner: s.winner };
+      return { cards: s.cards.map((c, i) => (shown(i) ? c : null)), matched: s.matched.slice(), open: s.open.slice(), score: s.score.slice(), turn: s.turn, over: s.over, winner: s.winner, alone: !!s.alone, tries: s.tries || 0 };
     },
   };
 
@@ -1290,7 +1301,9 @@ const handIdx = (hand, ref) => {
     max: HG_MAX, letters: HG_LETTERS, valid: hgValid, norm: hgNorm, randomWord: hgRandom,
     free: (m) => !!(m && (m.word || m.random)),
     /* В новой партии роли меняются */
+    initAlone() { return { phase: 'play', setter: 1, word: hgRandom(), guessed: [], wrong: 0, turn: 0, over: false, winner: null, alone: true }; },
     init(prev) {
+      if (prev && prev.alone) return G.hang.initAlone();
       const setter = prev && prev.setter !== undefined ? 1 - prev.setter : 0;
       return { phase: 'setup', setter, word: null, guessed: [], wrong: 0, turn: setter, over: false, winner: null };
     },
@@ -1334,7 +1347,7 @@ const handIdx = (hand, ref) => {
       return {
         phase: s.phase, turn: s.turn, over: s.over, winner: s.winner, max: HG_MAX, setter: s.setter, isSetter,
         hasWord: s.word !== null, word: isSetter ? s.word : null, mask: G.hang.mask(s),
-        guessed: s.guessed.slice(), wrong: s.wrong, revealed: s.over ? s.word : null,
+        guessed: s.guessed.slice(), wrong: s.wrong, revealed: s.over ? s.word : null, alone: !!s.alone,
       };
     },
   };

@@ -54,6 +54,7 @@
       if (ctx.readonly) return { text: 'Раунд ' + v.round, tone: '' };
       return v.mine !== null ? { text: 'Выбор сделан. Ждём соперника', tone: '' } : { text: 'Сделайте выбор', tone: 'mine' };
     }
+    if (v.alone && game.id === 'memory') return { text: 'Открывайте карточки', tone: 'mine' };
     if (game.id === 'boom') {
       if (ctx.readonly || ctx.local) return { text: 'Бомба у игрока: ' + L[v.turn], tone: '' };
       return v.turn === seat ? { text: 'Бомба у вас! Назовите слово', tone: 'mine' } : { text: 'Бомба у соперника', tone: '' };
@@ -88,6 +89,18 @@
       return who + ': ' + LETTERS[v.last.c] + (v.last.r + 1) + ', ' + res;
     }
     if (game.id === 'kalah') { const a = ctx.readonly || ctx.local ? v.pits[6] : v.pits[seat * 7 + 6], b = ctx.readonly || ctx.local ? v.pits[13] : v.pits[(1 - seat) * 7 + 6]; return (ctx.readonly || ctx.local ? 'Калахи: нижний ' : 'Калахи: вы ') + a + ', ' + (ctx.readonly || ctx.local ? 'верхний ' : 'соперник ') + b + (v.noCapture ? ' (захваты отключены)' : ''); }
+    if (v.alone && v.over) {
+      if (game.id === 'bus') return 'Ошибок за игру: ' + v.fails;
+      if (game.id === 'bulls') return 'Попыток: ' + v.myGuesses.length;
+      if (game.id === 'ladder') return 'Шагов: ' + (v.myChain.length - 1) + ', кратчайший путь: ' + v.best;
+      if (game.id === 'memory') return 'Ходов: ' + v.tries;
+    }
+    if (v.alone) {
+      if (game.id === 'bus') return 'Ошибок: ' + v.fails;
+      if (game.id === 'bulls') return 'Попыток: ' + v.myGuesses.length;
+      if (game.id === 'ladder') return 'Шагов: ' + (v.myChain.length - 1);
+      if (game.id === 'memory') return 'Пар: ' + v.score[0] + ' из 12, ходов: ' + v.tries;
+    }
     if (game.id === 'boom') {
       if (!v.last) return 'Слово должно быть из 3-6 букв, не короче ' + v.minlen;
       const who = ctx.readonly || ctx.local ? L[v.last.seat] : v.last.seat === seat ? 'Вы' : 'Соперник';
@@ -540,7 +553,7 @@
       h('div', { class: 'bc-form' }, input, h('button', { class: 'btn primary', disabled: !ctx.canMove, onclick: go }, 'Назвать')),
       h('div', { class: 'fleets', style: 'margin-top:16px' },
         h('div', null, h('h4', { class: 'bc-h' }, 'Ваши попытки'), v.myGuesses.slice().reverse().map(row)),
-        h('div', null, h('h4', { class: 'bc-h' }, 'Попытки соперника'), v.oppGuesses.slice().reverse().map(row)))].filter(Boolean));
+        v.alone ? null : h('div', null, h('h4', { class: 'bc-h' }, 'Попытки соперника'), v.oppGuesses.slice().reverse().map(row)))].filter(Boolean));
     return out;
   }
 
@@ -671,8 +684,8 @@
       h('div', { class: 'bc-form' }, input,
         h('button', { class: 'btn primary', disabled: !ctx.canMove, onclick: go }, 'Сходить'),
         h('button', { class: 'btn', disabled: !ctx.canMove || v.myChain.length < 2, onclick: () => ctx.send({ back: true }) }, 'Шаг назад')),
-      h('h4', { class: 'bc-h' }, 'Соперник'),
-      v.oppChain ? chainEl(v.oppChain, false) : h('p', { class: 'hint-text' }, 'Сделано шагов: ' + v.oppLen + (v.oppDone ? ' (дошёл до цели)' : ''))].filter(Boolean));
+      v.alone ? null : h('h4', { class: 'bc-h' }, 'Соперник'),
+      v.alone ? null : v.oppChain ? chainEl(v.oppChain, false) : h('p', { class: 'hint-text' }, 'Сделано шагов: ' + v.oppLen + (v.oppDone ? ' (дошёл до цели)' : ''))].filter(Boolean));
     return out;
   }
 
@@ -778,9 +791,9 @@
         v.hint ? h('p', { class: 'hint-text' }, 'Подсказка: следующая карта ' + v.hint) : null,
         lastLine(v.last, 'Ваша попытка'),
         h('div', { class: 'deck' }, h('div', null, 'Ваших ошибок: ' + v.fails), h('div', null, 'В колоде: ' + v.deckCount)),
-        h('h4', { class: 'bc-h' }, 'Соперник · этап ' + (v.oppRun.length + 1) + ' · ошибок: ' + v.oppFails + (v.oppDone ? ' · уже прошёл все этапы' : '')),
-        v.oppRun.length ? row(v.oppRun) : null,
-        lastLine(v.oppLast, 'Соперник')),
+        v.alone ? null : h('h4', { class: 'bc-h' }, 'Соперник · этап ' + (v.oppRun.length + 1) + ' · ошибок: ' + v.oppFails + (v.oppDone ? ' · уже прошёл все этапы' : '')),
+        !v.alone && v.oppRun.length ? row(v.oppRun) : null,
+        v.alone ? null : lastLine(v.oppLast, 'Соперник')),
       btns);
   }
 
