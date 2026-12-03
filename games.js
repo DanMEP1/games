@@ -1616,7 +1616,197 @@ const handIdx = (hand, ref) => {
     view(s) { return { total: s.total, goal: s.goal, max: s.max, turn: s.turn, over: s.over, winner: s.winner, last: s.last }; },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred'];
+  /* ---------- Свинья (кости) ---------- */
+  G.pig = {
+    id: 'pig',
+    title: 'Свинья',
+    blurb: 'Бросайте кубик и вовремя забирайте очки, пока не выпала единица.',
+    rules: 'За ход игрок бросает кубик сколько хочет раз и копит очки в «копилку». Выпала единица: копилка сгорает, и ход переходит к сопернику. Можно в любой момент нажать «Забрать»: очки копилки записываются в счёт, и ход переходит к сопернику. Побеждает тот, кто первым наберёт 100 очков.',
+    seatLabels: null,
+    meta: ['luck', 'кости кубик свинья pig'],
+    init() { return { score: [0, 0], pile: 0, goal: 100, die: null, bust: false, forced: null, turn: 0, over: false, winner: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m) return 'Неверный ход';
+      if (m.roll) {
+        const v = s.forced || 1 + rnd(6); s.forced = null; s.die = v; s.bust = false;
+        if (v === 1) { s.pile = 0; s.bust = true; s.turn = 1 - p; } else s.pile += v;
+        return null;
+      }
+      if (m.hold) {
+        if (!s.pile) return 'Сначала бросьте кубик';
+        s.score[p] += s.pile; s.pile = 0; s.die = null; s.bust = false;
+        G.pig.settle(s, p);
+        if (!s.over) s.turn = 1 - p;
+        return null;
+      }
+      return 'Неверный ход';
+    },
+    settle(s, p) {
+      s.over = false; s.winner = null;
+      for (const q of [0, 1]) if (s.score[q] >= s.goal) { s.over = true; s.winner = q; }
+    },
+    view(s) { return { score: s.score.slice(), pile: s.pile, goal: s.goal, die: s.die, bust: s.bust, turn: s.turn, over: s.over, winner: s.winner }; },
+  };
+
+  /* ---------- Кости лжеца ---------- */
+  const LD_START = 5;
+  const ldRoll = (n) => Array.from({ length: n }, () => 1 + rnd(6));
+  const ldHigher = (b, q, f) => !b || q > b.q || (q === b.q && f > b.f);
+  G.liars = {
+    id: 'liars',
+    title: 'Кости лжеца',
+    blurb: 'Блефуйте про скрытые кубики и ловите соперника на лжи.',
+    rules: 'У каждого по 5 кубиков, свои видны только владельцу. Игрок называет ставку: сколько кубиков с такой гранью лежит на столе у обоих вместе, например «четыре тройки». Следующий должен или повысить ставку (больше кубиков или та же сумма, но грань выше), или сказать «Не верю!». Тогда кубики открываются. Если названное число есть, ошибся тот, кто не поверил, иначе ошибся автор ставки. Ошибившийся теряет один кубик и начинает новый раунд. Без кубиков остаётся проигравший.',
+    seatLabels: null,
+    meta: ['luck guess', 'кости блеф перудо лжец'],
+    roll: ldRoll, higher: ldHigher,
+    init() { return { dice: [ldRoll(LD_START), ldRoll(LD_START)], bid: null, turn: 0, over: false, winner: null, last: null, round: 1 }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m) return 'Неверный ход';
+      const total = s.dice[0].length + s.dice[1].length;
+      if (m.call) {
+        if (!s.bid) return 'Пока нечему не верить: ставки не было';
+        const cnt = s.dice[0].concat(s.dice[1]).filter((x) => x === s.bid.f).length;
+        const bidderRight = cnt >= s.bid.q;
+        const loser = bidderRight ? p : s.bid.by;
+        s.last = { bid: s.bid, count: cnt, dice: [s.dice[0].slice(), s.dice[1].slice()], caller: p, loser };
+        s.dice[loser].pop();
+        s.bid = null; s.round++;
+        G.liars.settle(s);
+        if (!s.over) { s.dice = [ldRoll(s.dice[0].length), ldRoll(s.dice[1].length)]; s.turn = loser; }
+        return null;
+      }
+      if (!int(m.q, 1, total) || !int(m.f, 1, 6)) return 'Ставка: от 1 до ' + total + ' кубиков, грань от 1 до 6';
+      if (!ldHigher(s.bid, m.q, m.f)) return 'Ставка должна быть выше предыдущей';
+      s.bid = { q: m.q, f: m.f, by: p };
+      s.turn = 1 - p;
+      return null;
+    },
+    settle(s) {
+      s.over = false; s.winner = null;
+      if (!s.dice[0].length) { s.over = true; s.winner = 1; } else if (!s.dice[1].length) { s.over = true; s.winner = 0; }
+    },
+    view(s, p) {
+      return {
+        myDice: s.dice[p].slice(), oppCount: s.dice[1 - p].length, bid: s.bid, turn: s.turn, over: s.over, winner: s.winner,
+        last: s.last, round: s.round, total: s.dice[0].length + s.dice[1].length, oppDice: s.over ? s.dice[1 - p].slice() : null,
+      };
+    },
+  };
+
+  /* ---------- Слово из пяти ---------- */
+  const WD_ANS = 'бабка банан банка барыш башня белка берег билет бровь буфет булка вагон ванна ветер вечер вилка вишня вихрь влага волна ворон время выход газон голос гонка гость гроза груша грязь губка дверь дождь досуг дочка дуэль жираф жизнь забор завод загар закат запах зверь земля зебра зерно игрок икона кабан каска кисть класс клоун книга койка комар кошка крыша кубик кукла кулак курок лампа лодка ложка маска масло мечта мешок молот мороз мотор налог нитка носок обувь огонь озеро орган осень осина отель отряд охота пакет палец палка парта пенал перец песня песок печка пилот пират пирог плечо плита погон поезд полка порог поток почта птица радио рамка речка рынок сабля салат самбо свеча север скала склад слива слово смола сосна спина спорт ссора стадо стена стиль столб стопа страх сумка тайга танец топор трава труба туман тропа тучка улица фасад фляга форма фрукт халат хвост холод чайка чашка шахта шапка шарик шмель шоссе штора шторм щетка экран ягода'.split(' ');
+  const wdFeedback = (word, guess) => {
+    const fb = Array(5).fill(0), left = {};
+    for (let i = 0; i < 5; i++) { if (guess[i] === word[i]) fb[i] = 2; else left[word[i]] = (left[word[i]] || 0) + 1; }
+    for (let i = 0; i < 5; i++) if (!fb[i] && left[guess[i]]) { fb[i] = 1; left[guess[i]]--; }
+    return fb;
+  };
+  const wdTries = (s, p) => 6 + (s.extra ? s.extra[p] : 0);
+  G.wordle = {
+    id: 'wordle',
+    title: 'Слово из пяти',
+    blurb: 'Угадайте загаданное слово из пяти букв за шесть попыток.',
+    rules: 'Загадано слово из пяти букв (существительное). За ход называйте любое существительное из пяти букв. Зелёная буква стоит на своём месте, жёлтая есть в слове, но стоит в другом месте, серой в слове нет. На слово даётся шесть попыток. В игре вдвоём слово общее, игроки ходят по очереди, и побеждает тот, кто угадает первым. Если один уже угадал, второй может успеть на последней попытке и свести игру вничью. Буквы «е» и «ё» считаются одной.',
+    seatLabels: null,
+    meta: ['words guess', 'wordle вордл слово пять букв'],
+    feedback: wdFeedback, answers: WD_ANS, tries: wdTries,
+    initAlone() { const s = G.wordle.init(); s.alone = true; return s; },
+    init(prev) {
+      return { word: WD_ANS[rnd(WD_ANS.length)], guesses: [[], []], extra: [0, 0], hints: [[], []], done0: false, turn: 0, over: false, winner: null, alone: !!(prev && prev.alone) };
+    },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      const w = String((m && m.word) || '').trim().toLowerCase().replace(/ё/g, 'е');
+      if (!/^[а-я]{5}$/.test(w)) return 'Нужно слово из пяти русских букв';
+      if (!wset(5).has(w)) return 'Такого слова нет в словаре';
+      if (s.guesses[p].some((x) => x.w === w)) return 'Это слово вы уже называли';
+      if (s.guesses[p].length >= wdTries(s, p)) return 'Попытки закончились';
+      s.guesses[p].push({ w, fb: wdFeedback(s.word, w) });
+      G.wordle.settle(s, p);
+      return null;
+    },
+    settle(s, p) {
+      const win = (q) => s.guesses[q].some((x) => x.w === s.word);
+      const out = (q) => !win(q) && s.guesses[q].length >= wdTries(s, q);
+      s.over = false; s.winner = null;
+      if (s.alone) {
+        if (win(0)) { s.over = true; s.winner = 0; } else if (out(0)) { s.over = true; s.winner = 1; }
+        return;
+      }
+      const q = p === undefined ? s.turn : p;
+      if (win(q)) {
+        if (q === 0 && !win(1) && !out(1)) { s.done0 = true; s.turn = 1; return; }
+        s.over = true; s.winner = q === 0 ? 0 : (win(0) ? -1 : 1); return;
+      }
+      if (s.done0 && q === 1) { s.over = true; s.winner = 0; return; }
+      if (out(0) && out(1)) { s.over = true; s.winner = -1; return; }
+      s.turn = out(1 - q) ? q : 1 - q;
+    },
+    view(s, p) {
+      return {
+        mine: s.guesses[p].map((x) => ({ w: x.w, fb: x.fb.slice() })),
+        opp: s.guesses[1 - p].map((x) => ({ fb: x.fb.slice() })),
+        tries: wdTries(s, p), oppTries: wdTries(s, 1 - p), hints: s.hints[p].slice(), turn: s.turn, over: s.over, winner: s.winner,
+        word: s.over ? s.word : null, alone: !!s.alone, oppDone: s.done0 && p === 1,
+      };
+    },
+  };
+
+  /* ---------- Лиса и гончие ---------- */
+  const FX_IN = (r, c) => r >= 0 && c >= 0 && r < 8 && c < 8;
+  function fxMoves(s, p) {
+    const out = [];
+    if (p === 0) {
+      for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        const r = s.fox[0] + dr, c = s.fox[1] + dc;
+        if (FX_IN(r, c) && !s.hounds.some((h) => h[0] === r && h[1] === c)) out.push({ to: [r, c] });
+      }
+    } else {
+      s.hounds.forEach((h, i) => {
+        for (const [dr, dc] of (s.back ? [[1, -1], [1, 1], [-1, -1], [-1, 1]] : [[1, -1], [1, 1]])) {
+          const r = h[0] + dr, c = h[1] + dc;
+          if (FX_IN(r, c) && !(s.fox[0] === r && s.fox[1] === c) && !s.hounds.some((x) => x[0] === r && x[1] === c)) out.push({ from: [h[0], h[1]], to: [r, c], i });
+        }
+      });
+    }
+    return out;
+  }
+  G.fox = {
+    id: 'fox',
+    title: 'Лиса и гончие',
+    blurb: 'Одна лиса против четырёх гончих на шахматной доске.',
+    rules: 'Все фигуры ходят по тёмным клеткам по диагонали. Первый игрок управляет лисой, она ходит на одну клетку в любую сторону. Второй игрок управляет четырьмя гончими, которые ходят на одну клетку только вперёд (вниз). Лиса побеждает, если доберётся до верхнего ряда. Гончие побеждают, если лиса не может сделать ход.',
+    seatLabels: ['Лиса', 'Гончие'],
+    meta: ['strategy classic', 'лиса гончие шашки диагональ'],
+    moves: fxMoves,
+    init() { return { fox: [7, 4], hounds: [[0, 1], [0, 3], [0, 5], [0, 7]], back: false, turn: 0, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!m || !Array.isArray(m.to)) return 'Неверный ход';
+      const ok = fxMoves(s, p).find((x) => x.to[0] === m.to[0] && x.to[1] === m.to[1] && (p === 0 || (m.from && x.from[0] === m.from[0] && x.from[1] === m.from[1])));
+      if (!ok) return p === 0 ? 'Лиса так не ходит' : 'Эта гончая так не ходит';
+      if (p === 0) s.fox = ok.to.slice(); else s.hounds[ok.i] = ok.to.slice();
+      s.last = ok.to.slice();
+      s.turn = 1 - p;
+      G.fox.settle(s);
+      return null;
+    },
+    settle(s) {
+      s.over = false; s.winner = null;
+      if (s.fox[0] === 0) { s.over = true; s.winner = 0; return; }
+      if (!fxMoves(s, s.turn).length) { s.over = true; s.winner = s.turn === 0 ? 1 : 0; }
+    },
+    view(s) { return { fox: s.fox.slice(), hounds: s.hounds.map((h) => h.slice()), turn: s.turn, over: s.over, winner: s.winner, last: s.last, moves: fxMoves(s, s.turn), back: !!s.back }; },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred', 'pig', 'liars', 'wordle', 'fox'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);

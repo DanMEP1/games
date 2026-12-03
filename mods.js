@@ -21,7 +21,7 @@
     return { key, label: label.replace(/\s*\([^)]*\)/, (x) => (/\d-\d|\d+-\d+/.test(x) ? x : '')), type: 'num', min: w ? w[0] : min, max: w ? w[1] : max };
   };
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred', 'pig', 'liars', 'wordle', 'fox'];
   const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'mills', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
@@ -356,6 +356,60 @@
     { id: 'play_hundred', kind: 'action', title: 'Прибавить за игрока', games: ['hundred'], params: [SEAT, num('n', 'Сколько прибавить', 1, 20)],
       desc: 'Прибавка по обычным правилам.' },
 
+    /* ----- свинья ----- */
+    { id: 'pig_score', kind: 'action', title: 'Задать очки игрока', games: ['pig'], params: [SEAT, num('pts', 'Очки', 0, 999)],
+      desc: 'Счёт игрока заменяется. Если он достиг цели, партия заканчивается.' },
+    { id: 'pig_pile', kind: 'action', title: 'Задать копилку хода', games: ['pig'], params: [num('pts', 'Очки в копилке', 0, 999)],
+      desc: 'Копилка текущего хода получает это значение.' },
+    { id: 'pig_force', kind: 'action', title: 'Следующий бросок: заданное число', games: ['pig'], params: [num('v', 'Выпадет (1-6)', 1, 6)],
+      desc: 'Ближайший бросок кубика даст это число.' },
+    { id: 'pig_goal', kind: 'action', title: 'Изменить цель', games: ['pig'], params: [num('goal', 'Сколько очков нужно набрать', 10, 999)],
+      desc: 'Побеждает тот, кто первым достигнет новой цели.' },
+    { id: 'pig_cap', kind: 'persistent', title: 'Ограничить копилку', games: ['pig'], params: [num('max', 'Бросать нельзя, если в копилке уже', 5, 99)],
+      desc: 'Если в копилке набралось столько очков, нужно забрать их.' },
+    { id: 'play_pig', kind: 'action', title: 'Сходить за игрока', games: ['pig'], params: [SEAT, sel('what', 'Что сделать', [['roll', 'Бросить кубик'], ['hold', 'Забрать очки']])],
+      desc: 'Ход выполняется по обычным правилам.' },
+
+    /* ----- кости лжеца ----- */
+    { id: 'liar_peek', kind: 'persistent', title: 'Показать игроку кубики соперника', games: ['liars'], params: [SEAT],
+      desc: 'Игрок видит кубики соперника, но блефовать всё равно придётся.' },
+    { id: 'liar_reroll', kind: 'action', title: 'Перебросить кубики игрока', games: ['liars'], params: [SEAT],
+      desc: 'Все кубики игрока бросаются заново.' },
+    { id: 'liar_add', kind: 'action', title: 'Добавить кубик игроку', games: ['liars'], params: [SEAT],
+      desc: 'У игрока становится на один кубик больше (не больше восьми).' },
+    { id: 'liar_remove', kind: 'action', title: 'Убрать кубик у игрока', games: ['liars'], params: [SEAT],
+      desc: 'Если кубиков не осталось, игрок проигрывает.' },
+    { id: 'liar_clear', kind: 'action', title: 'Сбросить ставку', games: ['liars'], params: [],
+      desc: 'Текущая ставка отменяется, и ход остаётся у того, у кого он сейчас.' },
+    { id: 'play_liar', kind: 'action', title: 'Назвать ставку за игрока', games: ['liars'], params: [SEAT, num('q', 'Сколько кубиков', 1, 16), num('f', 'Грань (1-6)', 1, 6)],
+      desc: 'Ставка по обычным правилам.' },
+    { id: 'play_liar_call', kind: 'action', title: 'Сказать «Не верю» за игрока', games: ['liars'], params: [SEAT],
+      desc: 'Кубики открываются, как обычно.' },
+
+    /* ----- слово из пяти ----- */
+    { id: 'wd_hint', kind: 'action', title: 'Подсказка: открыть букву', games: ['wordle'], params: [SEAT],
+      desc: 'Игрок узнаёт одну букву загаданного слова и её место.' },
+    { id: 'wd_extra', kind: 'action', title: 'Дать ещё одну попытку', games: ['wordle'], params: [SEAT],
+      desc: 'У игрока на одну попытку больше. Если партия уже закончилась из-за попыток, она продолжится.' },
+    { id: 'wd_new', kind: 'action', title: 'Загадать новое слово', games: ['wordle'], params: [],
+      desc: 'Слово заменяется, попытки и подсказки обнуляются.' },
+    { id: 'wd_peek', kind: 'persistent', title: 'Показать игроку слово', games: ['wordle'], params: [SEAT],
+      desc: 'Игрок видит загаданное слово, но ход делать всё равно нужно.' },
+    { id: 'play_wd', kind: 'action', title: 'Назвать слово за игрока', games: ['wordle'], params: [SEAT, { key: 'text', label: 'Слово из пяти букв', type: 'text', max: 5 }],
+      desc: 'Слово принимается по обычным правилам: оно должно быть в словаре.' },
+
+    /* ----- лиса и гончие ----- */
+    { id: 'fox_back', kind: 'persistent', title: 'Гончие ходят и назад', games: ['fox'], params: [],
+      desc: 'Гончие могут ходить по диагонали во все четыре стороны.' },
+    { id: 'fox_remove', kind: 'action', title: 'Убрать одну гончую', games: ['fox'], params: [],
+      desc: 'С поля исчезает случайная гончая.' },
+    { id: 'fox_add', kind: 'action', title: 'Добавить гончую', games: ['fox'], params: [],
+      desc: 'Новая гончая появляется на случайной свободной тёмной клетке верхних рядов (не больше шести).' },
+    { id: 'fox_jump', kind: 'action', title: 'Переставить лису', games: ['fox'], params: [num('row', 'Ряд (1-8, сверху)', 1, 8), num('col', 'Колонка (1-8)', 1, 8)],
+      desc: 'Лиса оказывается на тёмной свободной клетке. Итог пересчитывается.' },
+    { id: 'play_fox', kind: 'action', title: 'Сходить за игрока', games: ['fox'], params: [SEAT, num('row', 'Куда: ряд (1-8)', 1, 8), num('col', 'Куда: колонка (1-8)', 1, 8), num('hound', 'Номер гончей (1-6, для гончих)', 1, 6)],
+      desc: 'Лиса идёт на клетку; для гончих указывается и номер гончей (в порядке слева направо на старте).' },
+
     /* ----- домино ----- */
     { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
       desc: 'Игрок видит все кости соперника.' },
@@ -483,6 +537,7 @@
         if (x && x.toUpperCase() === mod.params.piece) return 'Администратор запретил вам ходить этой фигурой';
       }
       if (mod.id === 'nim_limit' && gameId === 'nim' && mod.params.seat === p && m && Number.isInteger(m.n) && m.n > mod.params.max) return 'Администратор разрешил брать не больше ' + mod.params.max;
+      if (mod.id === 'pig_cap' && gameId === 'pig' && m && m.roll && s.pile >= mod.params.max) return 'Копилка полна, нужно забрать очки';
       if (mod.id === 'hex_center' && gameId === 'hex' && m && m.r === 4 && m.c === 4) return 'Центр поля закрыт администратором';
       if (mod.id === 'hundred_limit' && gameId === 'hundred' && mod.params.seat === p && m && Number.isInteger(m.n) && m.n > mod.params.max) return 'Администратор разрешил вам прибавлять не больше ' + mod.params.max;
       if (mod.id === 'hang_nowords' && gameId === 'hang' && m && m.word !== undefined && s.phase === 'play') return 'Администратор разрешил называть только буквы';
@@ -545,6 +600,49 @@
     if (gameId === 'boom') return (seat === undefined ? s.turn : seat) === s.turn ? { pass: true } : null;
     const g = G[gameId], p = seat === undefined ? s.turn : seat;
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    if (gameId === 'pig') {
+      if (s.pile >= 20 || (s.pile && s.score[p] + s.pile >= s.goal)) return { hold: true };
+      return { roll: true };
+    }
+    if (gameId === 'liars') {
+      if (p !== s.turn) return null;
+      const mine = s.dice[p], opp = s.dice[1 - p].length, total = mine.length + opp;
+      const own = (f) => mine.filter((x) => x === f).length;
+      const exp = (f) => own(f) + opp / 6;
+      if (s.bid && s.bid.q > exp(s.bid.f) + 1.2 + Math.random() * 0.8) return { call: true };
+      const raises = [];
+      for (let q = 1; q <= total; q++) for (let f = 1; f <= 6; f++) if (g.higher(s.bid, q, f)) raises.push([q, f, exp(f) - q + Math.random() * 1.3]);
+      if (!raises.length) return s.bid ? { call: true } : null;
+      raises.sort((x, y) => y[2] - x[2]);
+      const best = raises.filter((x) => x[2] >= -0.6).sort((x, y) => (x[0] - y[0]) || (x[1] - y[1]))[0];
+      if (!best) return s.bid ? { call: true } : { q: raises[0][0], f: raises[0][1] };
+      return { q: best[0], f: best[1] };
+    }
+    if (gameId === 'wordle') {
+      if (p !== s.turn) return null;
+      const hist = s.guesses[p];
+      const ok = (w) => hist.every((h) => g.feedback(w, h.w).join('') === h.fb.join('') && w !== h.w);
+      const pool = hist.length < 1 ? g.answers : Array.from(G.ladder.wset(5));
+      let cand = pool.filter(ok);
+      if (!cand.length) cand = Array.from(G.ladder.wset(5)).filter(ok);
+      if (!cand.length) cand = g.answers.filter((w) => !hist.some((h) => h.w === w));
+      const common = cand.filter((w) => g.answers.includes(w));
+      return { word: pick(common.length && Math.random() < 0.8 ? common : cand) };
+    }
+    if (gameId === 'fox') {
+      const mv = g.moves(s, p);
+      if (!mv.length) return null;
+      if (p === 0) {
+        const sc = mv.map((x) => { const t = { fox: x.to, hounds: s.hounds, back: s.back }; return [-x.to[0] * 2 + g.moves(t, 0).length + Math.random(), x]; }).sort((a, b) => b[0] - a[0]);
+        return { to: sc[0][1].to };
+      }
+      const sc = mv.map((x) => {
+        const hs = s.hounds.map((h, i) => (i === x.i ? x.to : h));
+        const t = { fox: s.fox, hounds: hs, back: s.back };
+        return [-g.moves(t, 0).length * 3 + (x.to[0] - Math.min(...s.hounds.map((h) => h[0]))) * 0.5 - Math.abs(x.to[1] - 3.5) * 0.1 + Math.random() * 0.4, x];
+      }).sort((a, b) => b[0] - a[0]);
+      return { from: sc[0][1].from, to: sc[0][1].to };
+    }
     if (gameId === 'hex') {
       const N = g.N, b = s.board, cells = [];
       const nb = (r, c, who) => [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]].filter(([dr, dc]) => b[r + dr] && b[r + dr][c + dc] === who).length;
@@ -760,6 +858,10 @@
     else if (gameId === 'utt') { v.cells = Array.from({ length: 9 }, () => Array(9).fill(null)); v.big = Array(9).fill(null); v.last = null; }
     else if (gameId === 'knight') { v.used = nulls(8, 8); v.moves = []; }
     else if (gameId === 'hundred') { v.total = 0; v.last = null; }
+    else if (gameId === 'pig') { v.score = [0, 0]; v.pile = 0; v.die = null; }
+    else if (gameId === 'liars') { v.myDice = v.myDice.map(() => 0); v.bid = null; v.last = null; }
+    else if (gameId === 'wordle') { v.mine = []; v.opp = []; v.hints = []; }
+    else if (gameId === 'fox') { v.fox = [-9, -9]; v.hounds = []; v.moves = []; v.last = null; }
     v.blind = true;
   }
 
@@ -810,6 +912,8 @@
       else if (mod.id === 'bulls_reveal' && gameId === 'bulls' && seat === p) v.oppSecret = s.secrets[1 - p];
       else if (mod.id === 'bus_peek' && gameId === 'bus' && seat === p) v.next = s.deck.length ? { r: s.deck[s.deck.length - 1].r, s: s.deck[s.deck.length - 1].s } : null;
       else if (mod.id === 'hang_reveal' && gameId === 'hang' && p !== s.setter) v.word = s.word;
+      else if (mod.id === 'liar_peek' && gameId === 'liars' && seat === p) v.oppDice = s.dice[1 - p].slice();
+      else if (mod.id === 'wd_peek' && gameId === 'wordle' && seat === p) v.word = s.word;
       else if (mod.id === 'mem_peek' && gameId === 'memory' && seat === p) v.all = s.cards.slice();
       else if (mod.id === 'ladder_reveal' && gameId === 'ladder' && seat === p) v.oppChain = s.chains[1 - p].slice();
       else if (mod.id === 'rps_reveal' && gameId === 'rps' && seat === p) v.oppPick = s.picks[1 - p];
@@ -1076,6 +1180,46 @@
       case 'hundred_goal': s.goal = a.n; G.hundred.settle(s); return null;
       case 'hundred_max': s.max = a.n; return null;
       case 'play_hundred': return playAs('hundred', s, a.seat, { n: a.n });
+      case 'pig_score': s.score[a.seat] = a.pts; G.pig.settle(s); return null;
+      case 'pig_pile': s.pile = a.pts; return null;
+      case 'pig_force': s.forced = a.v; return null;
+      case 'pig_goal': s.goal = a.goal; G.pig.settle(s); return null;
+      case 'play_pig': return playAs('pig', s, a.seat, a.what === 'roll' ? { roll: true } : { hold: true });
+
+      case 'liar_reroll': s.dice[a.seat] = G.liars.roll(s.dice[a.seat].length); return null;
+      case 'liar_add': if (s.dice[a.seat].length >= 8) return 'У игрока уже восемь кубиков'; s.dice[a.seat].push(1 + Math.floor(Math.random() * 6)); G.liars.settle(s); return null;
+      case 'liar_remove': s.dice[a.seat].pop(); G.liars.settle(s); return null;
+      case 'liar_clear': s.bid = null; return null;
+      case 'play_liar': return playAs('liars', s, a.seat, { q: a.q, f: a.f });
+      case 'play_liar_call': return playAs('liars', s, a.seat, { call: true });
+
+      case 'wd_hint': {
+        const known = new Set(s.hints[a.seat].map((x) => x.pos)), left = [0, 1, 2, 3, 4].filter((i) => !known.has(i));
+        if (!left.length) return 'Все буквы уже открыты';
+        const pos = left[Math.floor(Math.random() * left.length)]; s.hints[a.seat].push({ pos, letter: s.word[pos] }); return null;
+      }
+      case 'wd_extra': s.extra[a.seat]++; if (s.over && G.wordle.tries(s, a.seat) > s.guesses[a.seat].length && !s.guesses[a.seat].some((x) => x.w === s.word)) { s.over = false; s.winner = null; s.done0 = false; s.turn = a.seat; } return null;
+      case 'wd_new': { const n = G.wordle.init(s); s.word = n.word; s.guesses = [[], []]; s.extra = [0, 0]; s.hints = [[], []]; s.done0 = false; s.over = false; s.winner = null; s.turn = 0; return null; }
+      case 'play_wd': return playAs('wordle', s, a.seat, { word: a.text });
+
+      case 'fox_remove': if (s.hounds.length <= 1) return 'Осталась одна гончая'; s.hounds.splice(Math.floor(Math.random() * s.hounds.length), 1); G.fox.settle(s); return null;
+      case 'fox_add': {
+        if (s.hounds.length >= 6) return 'Гончих уже шесть';
+        const cells = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 1 && !s.hounds.some((h) => h[0] === r && h[1] === c) && !(s.fox[0] === r && s.fox[1] === c)) cells.push([r, c]);
+        if (!cells.length) return 'Нет свободных клеток'; s.hounds.push(cells[Math.floor(Math.random() * cells.length)]); G.fox.settle(s); return null;
+      }
+      case 'fox_jump': {
+        const r = a.row - 1, c = a.col - 1;
+        if ((r + c) % 2 !== 1) return 'Нужна тёмная клетка';
+        if (s.hounds.some((h) => h[0] === r && h[1] === c)) return 'Клетка занята гончей';
+        s.fox = [r, c]; G.fox.settle(s); return null;
+      }
+      case 'play_fox': {
+        if (a.seat === 0) return playAs('fox', s, 0, { to: [a.row - 1, a.col - 1] });
+        const h = s.hounds[a.hound - 1];
+        if (!h) return 'Нет гончей с таким номером';
+        return playAs('fox', s, 1, { from: h.slice(), to: [a.row - 1, a.col - 1] });
+      }
       case 'hang_life': s.wrong = Math.max(0, s.wrong - a.n); return null;
       case 'hang_hit': { s.wrong = Math.min(G.hang.max, s.wrong + a.n); G.hang.settle(s); return null; }
       case 'hang_word': {

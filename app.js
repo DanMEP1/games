@@ -10,7 +10,7 @@
   const CFG = window.CONFIG || {};
   const PREFIX = CFG.PEER_PREFIX || 'igrovoy-stol-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'memory', 'mills', 'gomoku', 'dots', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred'];
+  const LOCAL_OK = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'memory', 'mills', 'gomoku', 'dots', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred', 'pig', 'fox'];
   const HOST = 0, GUEST = 1;
   const hostSeat = () => (S && S.hostSeat) || HOST;
   const guestSeat = () => 1 - hostSeat();

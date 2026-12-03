@@ -101,6 +101,10 @@
       if (game.id === 'ladder') return 'Шагов: ' + (v.myChain.length - 1);
       if (game.id === 'memory') return 'Пар: ' + v.score[0] + ' из 12, ходов: ' + v.tries;
     }
+    if (game.id === 'wordle' && !v.over) return v.alone ? 'Попыток: ' + v.mine.length + ' из ' + v.tries : v.oppDone ? 'Соперник уже угадал: это ваша последняя попытка' : 'Попыток: ' + v.mine.length + ' из ' + v.tries;
+    if (game.id === 'fox' && !v.over) return v.turn === 0 ? 'Лиса идёт в любую сторону по диагонали' : 'Выберите гончую, затем клетку впереди неё';
+    if (game.id === 'liars' && !v.over) return 'Кубиков у соперника: ' + v.oppCount + ', на столе всего ' + v.total;
+    if (game.id === 'pig' && !v.over) return 'Нужно набрать ' + v.goal;
     if (game.id === 'hundred') return 'Нужно набрать ' + v.goal + (v.last ? '. ' + (ctx.local || ctx.readonly ? L[v.last.p] : v.last.p === seat ? 'Вы' : 'Соперник') + ' прибавил ' + v.last.n : '');
     if (game.id === 'knight') return 'Сделано ходов: ' + v.count;
     if (game.id === 'utt' && !v.over) return v.next === -1 ? 'Можно ходить на любом открытом поле' : 'Ходить нужно на поле ' + (v.next + 1) + ' (подсвечено)';
@@ -201,6 +205,18 @@
     } else if (id === 'hundred') {
       box.style.display = 'grid'; box.style.placeItems = 'center';
       box.innerHTML = '<svg viewBox="0 0 60 40" width="58" height="40"><text x="30" y="30" text-anchor="middle" font-size="30" font-weight="800" fill="var(--fg)" font-family="sans-serif">100</text></svg>';
+    } else if (id === 'pig') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 48 48" width="46" height="46"><rect x="6" y="6" width="36" height="36" rx="8" fill="var(--fg)"/><g fill="var(--bg)"><circle cx="16" cy="16" r="3.4"/><circle cx="32" cy="16" r="3.4"/><circle cx="24" cy="24" r="3.4"/><circle cx="16" cy="32" r="3.4"/><circle cx="32" cy="32" r="3.4"/></g></svg>';
+    } else if (id === 'liars') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 60 48" width="58" height="46"><rect x="3" y="14" width="26" height="26" rx="6" fill="var(--p0)"/><g fill="#fff"><circle cx="11" cy="22" r="2.6"/><circle cx="21" cy="22" r="2.6"/><circle cx="11" cy="32" r="2.6"/><circle cx="21" cy="32" r="2.6"/></g><rect x="31" y="6" width="26" height="26" rx="6" fill="var(--p1)" transform="rotate(14 44 19)"/><g fill="#fff" transform="rotate(14 44 19)"><circle cx="44" cy="19" r="2.6"/><circle cx="37" cy="12" r="2.6"/><circle cx="51" cy="26" r="2.6"/></g></svg>';
+    } else if (id === 'wordle') {
+      box.style.display = 'grid'; box.style.gridTemplateColumns = 'repeat(5, 11px)'; box.style.gap = '2px';
+      [['#6aaa64', '#c9b458', '#787c7e', '#787c7e', '#6aaa64'], ['#787c7e', '#6aaa64', '#c9b458', '#6aaa64', '#787c7e'], ['#6aaa64', '#6aaa64', '#6aaa64', '#6aaa64', '#6aaa64']].flat().forEach((c) => box.append(h('span', { style: 'width:11px;height:11px;border-radius:2px;background:' + c })));
+    } else if (id === 'fox') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 48 48" width="48" height="48"><rect x="3" y="3" width="42" height="42" rx="5" fill="var(--board)"/><path d="M3 24h21V3h21v21H24v21H3z" fill="var(--board-2)"/><circle cx="14" cy="14" r="6" fill="var(--p1)"/><circle cx="34" cy="14" r="6" fill="var(--p1)"/><circle cx="24" cy="34" r="7" fill="var(--p0)"/></svg>';
     } else if (id === 'boom') {
       box.style.display = 'grid'; box.style.placeItems = 'center';
       box.innerHTML = '<svg viewBox="0 0 48 48" width="46" height="46"><circle cx="22" cy="28" r="14" fill="var(--fg)"/><path d="M30 17l6-6" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M38 6v6M33 9h6M42 11l-3 2" stroke="#f1c84a" stroke-width="2.5" stroke-linecap="round" fill="none"/><text x="22" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="var(--bg)" font-family="sans-serif">БУМ</text></svg>';
@@ -706,6 +722,110 @@
       btns);
   }
 
+  /* ---------- кубики ---------- */
+  const DPIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const dieEl = (n, cls) => h('span', { class: 'die ' + (cls || ''), 'aria-label': n ? 'Кубик ' + n : 'Скрытый кубик' },
+    n ? Array.from({ length: 9 }, (_, i) => h('i', { class: DPIPS[n].includes(i) ? 'on' : '' })) : h('b', null, '?'));
+
+  /* ---------- свинья ---------- */
+  function drawPig(ctx) {
+    const { v, seat } = ctx;
+    const L = labels(ctx.game);
+    const name = (p) => (ctx.local || ctx.readonly ? L[p] : p === seat ? 'Вы' : 'Соперник');
+    const sc = (p) => h('div', { class: 'pig-score' + (v.turn === p && !v.over ? ' has' : '') }, h('b', null, name(p)), h('span', null, String(v.score[p])));
+    const bar = h('div', { class: 'hd-bar' }, h('i', { style: 'width:' + Math.min(100, Math.max(v.score[0], v.score[1]) / v.goal * 100) + '%' }));
+    return h('div', { class: 'board', style: 'width:min(100%,520px)' },
+      h('div', { class: 'pig-scores' }, sc(0), sc(1)), bar,
+      h('div', { class: 'pig-table' }, v.die ? dieEl(v.die, v.bust ? 'bust' : '') : dieEl(null, ''),
+        h('div', null, h('div', { class: 'pig-pile' }, 'В копилке: ' + v.pile), v.bust ? h('p', { class: 'hint-text' }, 'Выпала единица, очки сгорели') : h('p', { class: 'hint-text' }, 'Цель: ' + v.goal))),
+      h('div', { class: 'btns', style: 'justify-content:center;margin-top:12px' },
+        h('button', { class: 'btn primary', disabled: !ctx.canMove, onclick: () => ctx.send({ roll: true }) }, 'Бросить кубик'),
+        h('button', { class: 'btn', disabled: !(ctx.canMove && v.pile), onclick: () => ctx.send({ hold: true }) }, 'Забрать ' + v.pile)));
+  }
+
+  /* ---------- кости лжеца ---------- */
+  function drawLiars(ctx) {
+    const { v, seat } = ctx;
+    const L = labels(ctx.game);
+    const name = (p) => (ctx.local || ctx.readonly ? L[p] : p === seat ? 'Вы' : 'Соперник');
+    const minQ = !v.bid ? 1 : v.bid.q, minF = !v.bid ? 1 : v.bid.f;
+    if (!ui.bid || ui.bid.round !== v.round + ':' + (v.bid ? v.bid.q + v.bid.f : 0)) ui.bid = { round: v.round + ':' + (v.bid ? v.bid.q + v.bid.f : 0), q: v.bid ? (v.bid.f === 6 ? v.bid.q + 1 : v.bid.q) : 1, f: v.bid ? (v.bid.f === 6 ? 1 : v.bid.f + 1) : 2 };
+    const b = ui.bid;
+    const valid = G.liars.higher(v.bid, b.q, b.f) && b.q <= v.total;
+    const out = h('div', { class: 'board', style: 'width:min(100%,560px)' });
+    const row = (title, dice, cls) => h('div', { class: 'ld-row' }, h('b', null, title), h('div', { class: 'ld-dice' }, dice.map((x) => dieEl(x, cls))));
+    if (v.last) {
+      const l = v.last;
+      out.append(h('div', { class: 'ld-last' },
+        h('p', null, name(l.caller) + ' не поверил: ' + name(l.bid.by) + ' называл ' + l.bid.q + ' × ' + l.bid.f + ', на столе оказалось ' + l.count + '. Кубик потерял: ' + name(l.loser) + '.'),
+        row(name(0), l.dice[0], ''), row(name(1), l.dice[1], '')));
+    }
+    const oppDice = v.oppDice || Array(v.oppCount).fill(0);
+    out.append(
+      row(ctx.local ? name(1 - v.turn) : 'Соперник', oppDice.length ? oppDice : [], ''),
+      h('div', { class: 'ld-bid' }, v.bid ? 'Ставка: ' + v.bid.q + ' × ' + v.bid.f + ' (' + name(v.bid.by) + ')' : 'Ставок пока нет'),
+      row('Ваши кубики', v.myDice, ''));
+    if (!ctx.readonly && !v.over) {
+      const step = (k, d, lo, hi) => h('button', { class: 'btn', disabled: !ctx.canMove, onclick: () => { b[k] = Math.max(lo, Math.min(hi, b[k] + d)); ctx.redraw(); } }, d > 0 ? '+' : '−');
+      out.append(h('div', { class: 'ld-form' },
+        h('div', { class: 'ld-pick' }, step('q', -1, 1, v.total), h('b', null, b.q + ' шт.'), step('q', 1, 1, v.total)),
+        h('div', { class: 'ld-faces' }, [1, 2, 3, 4, 5, 6].map((f) => h('button', { class: 'ld-face' + (b.f === f ? ' on' : ''), disabled: !ctx.canMove, onclick: () => { b.f = f; ctx.redraw(); }, 'aria-label': 'Грань ' + f }, dieEl(f, 'mini')))),
+        h('div', { class: 'btns', style: 'justify-content:center' },
+          h('button', { class: 'btn primary', disabled: !(ctx.canMove && valid), onclick: () => ctx.send({ q: b.q, f: b.f }) }, 'Ставка: ' + b.q + ' × ' + b.f),
+          h('button', { class: 'btn', disabled: !(ctx.canMove && v.bid), onclick: () => ctx.send({ call: true }) }, 'Не верю!'))));
+    }
+    return out;
+  }
+
+  /* ---------- слово из пяти ---------- */
+  const WD_KEYS = ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбю'];
+  function drawWordle(ctx) {
+    const { v } = ctx;
+    const out = h('div', { class: 'board', style: 'width:min(100%,420px)' });
+    const grid = (rows, total, hidden) => h('div', { class: 'wd-grid' + (hidden ? ' small' : '') }, Array.from({ length: total }, (_, r) => {
+      const g = rows[r];
+      return h('div', { class: 'wd-row' }, Array.from({ length: 5 }, (_, c) => h('span', { class: 'wd-cell' + (g ? ' f' + g.fb[c] : '') }, g && g.w ? g.w[c].toUpperCase() : '')));
+    }));
+    const st = {};
+    v.mine.forEach((g) => g.w.split('').forEach((ch, i) => { st[ch] = Math.max(st[ch] || 0, g.fb[i] + 1); }));
+    const known = v.hints.map((x) => 'Буква ' + (x.pos + 1) + ': ' + x.letter.toUpperCase()).join(', ');
+    const go = () => { const w = ui.word.trim(); if (!/^[а-яё]{5}$/i.test(w)) { ctx.toast('Нужно слово из пяти русских букв'); return; } ui.word = ''; ctx.send({ word: w }); };
+    const input = h('input', { id: 'wdInput', class: 'bc-input hg-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 5, placeholder: 'слово', value: ui.word, disabled: !ctx.canMove, 'aria-label': 'Слово из пяти букв',
+      oninput: (e) => { ui.word = e.target.value.replace(/[^а-яёА-ЯЁ]/g, '').slice(0, 5); e.target.value = ui.word; }, onkeydown: (e) => { if (e.key === 'Enter' && ctx.canMove) go(); } });
+    out.append(...[grid(v.mine, v.tries, false),
+      known ? h('p', { class: 'hint-text' }, 'Подсказки: ' + known) : null,
+      v.over || v.word ? h('p', { class: 'hint-text' }, 'Загаданное слово: ' + (v.word || '').toUpperCase()) : null,
+      !v.over ? h('div', { class: 'bc-form' }, input, h('button', { class: 'btn primary', disabled: !ctx.canMove, onclick: go }, 'Назвать')) : null,
+      h('div', { class: 'wd-keys' }, WD_KEYS.map((row) => h('div', null, row.split('').map((ch) => h('span', { class: 'wd-key' + (st[ch] ? ' f' + (st[ch] - 1) : '') }, ch.toUpperCase()))))),
+      v.alone ? null : h('h4', { class: 'bc-h' }, 'Соперник' + (v.oppDone ? ' (уже угадал)' : '')),
+      v.alone ? null : grid(v.opp.map((x) => ({ fb: x.fb })), Math.max(v.oppTries, v.opp.length), true)].filter(Boolean));
+    return out;
+  }
+
+  /* ---------- лиса и гончие ---------- */
+  function drawFox(ctx) {
+    const { v, seat } = ctx;
+    const grid = h('div', { class: 'kn fx' });
+    const mine = ctx.local ? v.turn : seat;
+    const sel = ui.sel && v.turn === 1 ? ui.sel : null;
+    const dests = v.moves.filter((m) => (v.turn === 0 ? true : sel && m.from[0] === sel[0] && m.from[1] === sel[1]));
+    const canFrom = new Set(v.turn === 1 ? v.moves.map((m) => m.from[0] * 8 + m.from[1]) : []);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const dark = (r + c) % 2 === 1;
+      const isFox = v.fox[0] === r && v.fox[1] === c, hound = v.hounds.some((x) => x[0] === r && x[1] === c);
+      const dest = ctx.canMove && dests.some((m) => m.to[0] === r && m.to[1] === c);
+      const pick = ctx.canMove && v.turn === 1 && hound && canFrom.has(r * 8 + c);
+      let onclick = null;
+      if (dest) onclick = () => { ui.sel = null; ctx.send(v.turn === 0 ? { to: [r, c] } : { from: sel, to: [r, c] }); };
+      else if (pick) onclick = () => { ui.sel = [r, c]; ctx.redraw(); };
+      grid.append(h('button', {
+        class: 'kn-cell ' + (dark ? 'dk' : 'lt') + (dest ? ' ok reach' : '') + (pick ? ' ok' : '') + (sel && sel[0] === r && sel[1] === c ? ' reach' : '') + (v.last && v.last[0] === r && v.last[1] === c ? ' lastm' : ''),
+        disabled: !onclick, 'aria-label': 'Клетка ' + 'абвгдежз'[c] + (8 - r), onclick,
+      }, isFox ? h('span', { class: 'fx-p fox' }, 'Л') : hound ? h('span', { class: 'fx-p hnd' }, 'Г') : ''));
+    }
+    return h('div', { class: 'board', style: 'display:grid;place-items:center' }, grid);
+  }
+
   /* ---------- виселица ---------- */
   function hangSvg(n) {
     const ns = 'http://www.w3.org/2000/svg';
@@ -1104,7 +1224,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang, boom: drawBoom, hex: drawHex, sim: drawSim, utt: drawUtt, knight: drawKnight, hundred: drawHundred };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang, boom: drawBoom, hex: drawHex, sim: drawSim, utt: drawUtt, knight: drawKnight, hundred: drawHundred, pig: drawPig, liars: drawLiars, wordle: drawWordle, fox: drawFox };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);
