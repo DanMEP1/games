@@ -17,7 +17,7 @@
   const RANK = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'В', 12: 'Д', 13: 'К', 14: 'Т' };
   const LETTERS = 'АБВГДЕЖЗИК'.split('');
   const RPS_NAME = { r: 'Камень', s: 'Ножницы', p: 'Бумага' };
-  const ui = { word: '', promo: null, nim: null, mill: null, path: null, sel: null, key: '', guess: '', side: 'R' };
+  const ui = { word: '', promo: null, nim: null, mill: null, path: null, sel: null, key: '', guess: '', side: 'R', wgVal: '', wgUnit: 1 };
 
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -46,6 +46,7 @@
     const { game, v, seat } = ctx;
     const L = labels(game);
     if (v.over) {
+      if (v.alone && game.id === 'weigh') return { text: 'Игра окончена', tone: 'win' };
       if (v.winner === -1) return { text: 'Ничья', tone: '' };
       if (ctx.local || ctx.readonly) return { text: 'Победа: ' + L[v.winner], tone: 'win' };
       return v.winner === seat ? { text: 'Вы победили!', tone: 'win' } : { text: 'Вы проиграли', tone: 'lose' };
@@ -89,6 +90,12 @@
       return who + ': ' + LETTERS[v.last.c] + (v.last.r + 1) + ', ' + res;
     }
     if (game.id === 'kalah') { const a = ctx.readonly || ctx.local ? v.pits[6] : v.pits[seat * 7 + 6], b = ctx.readonly || ctx.local ? v.pits[13] : v.pits[(1 - seat) * 7 + 6]; return (ctx.readonly || ctx.local ? 'Калахи: нижний ' : 'Калахи: вы ') + a + ', ' + (ctx.readonly || ctx.local ? 'верхний ' : 'соперник ') + b + (v.noCapture ? ' (захваты отключены)' : ''); }
+    if (game.id === 'weigh' && v.history.length) {
+      const hh = v.history[v.history.length - 1], W = G.weigh;
+      if (v.alone) return (v.over ? 'Средняя точность: ' : 'Точность в последнем раунде: ') + (v.over ? v.avg : W.acc(hh.a, hh.t)) + '%. Было: ' + W.fmt(hh.t);
+      const who = hh.w === -1 ? 'ничья' : (ctx.readonly ? L[hh.w] : hh.w === seat ? 'вы ближе' : 'соперник ближе');
+      return hh.e + ' ' + hh.n + ': ' + W.fmt(hh.t) + ' на самом деле, ' + who + '. Счёт ' + v.score[0] + ':' + v.score[1];
+    }
     if (v.alone && v.over) {
       if (game.id === 'bus') return 'Ошибок за игру: ' + v.fails;
       if (game.id === 'bulls') return 'Попыток: ' + v.myGuesses.length;
@@ -101,6 +108,7 @@
       if (game.id === 'ladder') return 'Шагов: ' + (v.myChain.length - 1);
       if (game.id === 'memory') return 'Пар: ' + v.score[0] + ' из 12, ходов: ' + v.tries;
     }
+    if (game.id === 'bingo' && v.phase === 'play' && !v.over) return 'Нужно собрать линий: ' + v.goal + ' (строка, столбец или диагональ)';
     if (game.id === 'wordle' && !v.over) return v.alone ? 'Попыток: ' + v.mine.length + ' из ' + v.tries : v.oppDone ? 'Соперник уже угадал: это ваша последняя попытка' : 'Попыток: ' + v.mine.length + ' из ' + v.tries;
     if (game.id === 'fox' && !v.over) return v.turn === 0 ? 'Лиса идёт в любую сторону по диагонали' : 'Выберите гончую, затем клетку впереди неё';
     if (game.id === 'liars' && !v.over) return 'Кубиков у соперника: ' + v.oppCount + ', на столе всего ' + v.total;
@@ -217,6 +225,12 @@
     } else if (id === 'fox') {
       box.style.display = 'grid'; box.style.placeItems = 'center';
       box.innerHTML = '<svg viewBox="0 0 48 48" width="48" height="48"><rect x="3" y="3" width="42" height="42" rx="5" fill="var(--board)"/><path d="M3 24h21V3h21v21H24v21H3z" fill="var(--board-2)"/><circle cx="14" cy="14" r="6" fill="var(--p1)"/><circle cx="34" cy="14" r="6" fill="var(--p1)"/><circle cx="24" cy="34" r="7" fill="var(--p0)"/></svg>';
+    } else if (id === 'weigh') {
+      box.style.display = 'grid'; box.style.placeItems = 'center';
+      box.innerHTML = '<svg viewBox="0 0 48 48" width="46" height="46"><path d="M8 40h32l-4-12H12z" fill="var(--p0)"/><rect x="21" y="8" width="6" height="20" rx="2" fill="var(--fg)"/><circle cx="24" cy="12" r="9" fill="none" stroke="var(--fg)" stroke-width="2.5"/><path d="M24 12l4-4" stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round"/></svg>';
+    } else if (id === 'bingo') {
+      box.style.display = 'grid'; box.style.gridTemplateColumns = 'repeat(5, 9px)'; box.style.gap = '2px'; box.style.alignContent = 'center'; box.style.justifyContent = 'center';
+      [1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1].forEach((x) => box.append(h('span', { style: 'width:9px;height:9px;border-radius:2px;background:' + (x ? 'var(--p0)' : 'var(--board-2)') })));
     } else if (id === 'boom') {
       box.style.display = 'grid'; box.style.placeItems = 'center';
       box.innerHTML = '<svg viewBox="0 0 48 48" width="46" height="46"><circle cx="22" cy="28" r="14" fill="var(--fg)"/><path d="M30 17l6-6" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M38 6v6M33 9h6M42 11l-3 2" stroke="#f1c84a" stroke-width="2.5" stroke-linecap="round" fill="none"/><text x="22" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="var(--bg)" font-family="sans-serif">БУМ</text></svg>';
@@ -558,6 +572,42 @@
       hist);
   }
 
+  /* ---------- сколько весит ---------- */
+  function drawWeigh(ctx) {
+    const { v, seat } = ctx, W = G.weigh, L = labels(ctx.game);
+    const nm = (p) => (ctx.readonly ? L[p] : p === seat ? 'Вы' : 'Соперник');
+    const mineOf = (hh) => (seat === 0 ? hh.a : hh.b);
+    const oppOf = (hh) => (seat === 0 ? hh.b : hh.a);
+    const wonBy = (hh) => (hh.w === -1 ? 'ничья' : v.alone ? '' : 'ближе: ' + nm(hh.w));
+    const input = h('input', { id: 'wgInput', class: 'bc-input wg-input', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', value: ui.wgVal, disabled: !ctx.canMove || v.mine !== null,
+      'aria-label': 'Вес предмета',
+      oninput: (e) => { ui.wgVal = e.target.value.replace(',', '.').replace(/[^\d.]/g, '').slice(0, 10); e.target.value = ui.wgVal; },
+      onkeydown: (e) => { if (e.key === 'Enter') go(); } });
+    function go() {
+      const x = parseFloat(ui.wgVal);
+      if (!(x > 0)) return;
+      ui.wgVal = ''; ctx.send({ g: Math.round(x * ui.wgUnit) });
+    }
+    const units = h('div', { class: 'wg-units' }, [[1, 'г'], [1000, 'кг']].map(([m, l]) => h('button', { type: 'button', class: 'wg-unit' + (ui.wgUnit === m ? ' on' : ''), disabled: !ctx.canMove || v.mine !== null,
+      onclick: (e) => { ui.wgUnit = m; e.currentTarget.parentNode.querySelectorAll('.wg-unit').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
+    const hist = h('div', { class: 'rps-hist' });
+    v.history.slice().reverse().forEach((hh, idx) => {
+      const n = v.history.length - idx;
+      hist.append(h('div', null, 'Раунд ' + n + ': ' + hh.e + ' ' + hh.n + ' — ' + W.fmt(hh.t) + '. '
+        + (v.alone ? 'Вы: ' + W.fmt(hh.a) + ' (точность ' + W.acc(hh.a, hh.t) + '%)' : nm(0) + ': ' + W.fmt(mineOf(hh)) + ', ' + nm(1) + ': ' + W.fmt(oppOf(hh)) + ', ' + wonBy(hh))));
+    });
+    return h('div', { class: 'board', style: 'width:min(100%,560px)' },
+      v.alone ? h('div', { class: 'score' }, h('span', null, 'Раунд ' + v.round + ' из ' + v.rounds), h('span', null, v.avg !== null ? 'Точность: ' + v.avg + '%' : ''))
+        : h('div', { class: 'score' }, h('span', null, nm(0) + ': ' + v.score[0]), h('span', null, 'раунд ' + v.round + ' из ' + v.rounds), h('span', null, nm(1) + ': ' + v.score[1])),
+      v.over ? null : h('div', { class: 'wg-item' }, h('div', { class: 'wg-emoji' }, v.item.e), h('div', { class: 'wg-name' }, v.item.n)),
+      v.over ? null : h('div', { class: 'bc-form wg-form' }, input, units, h('button', { class: 'btn primary', disabled: !ctx.canMove || v.mine !== null, onclick: go }, 'Ответить')),
+      v.over ? null : h('p', { class: 'hint-text' },
+        v.mine !== null ? 'Вы назвали ' + W.fmt(v.mine) + '. Соперник этого не видит.' : 'Сколько он весит? Ответ тайный, побеждает тот, кто ближе.',
+        v.truth ? ' Настоящий вес: ' + W.fmt(v.truth) + '.' : '',
+        v.oppGuess ? ' Соперник назвал: ' + W.fmt(v.oppGuess) + '.' : (v.oppPicked && v.mine === null ? ' Соперник уже ответил.' : '')),
+      hist);
+  }
+
   /* ---------- быки и коровы ---------- */
   function digitsEl(str) { return h('span', { class: 'digits' }, [...str].map((d) => h('b', null, d))); }
   function drawBulls(ctx) {
@@ -824,6 +874,52 @@
       }, isFox ? h('span', { class: 'fx-p fox' }, 'Л') : hound ? h('span', { class: 'fx-p hnd' }, 'Г') : ''));
     }
     return h('div', { class: 'board', style: 'display:grid;place-items:center' }, grid);
+  }
+
+  /* ---------- бинго ---------- */
+  function bingoGrid(board, called, opts) {
+    const L = G.bingo.lines;
+    const done = new Set(); L.forEach((l) => { if (l.every((i) => called.includes(board[i]))) l.forEach((i) => done.add(i)); });
+    return h('div', { class: 'bg-grid' }, board.map((n, i) => {
+      const hit = called.includes(n);
+      const can = opts && opts.can && !hit;
+      return h('button', { class: 'bg-cell' + (hit ? ' hit' : '') + (done.has(i) ? ' line' : '') + (opts && opts.last === n ? ' last' : ''), disabled: !can, 'aria-label': 'Число ' + n, onclick: can ? () => opts.pick(n) : null }, String(n));
+    }));
+  }
+  function bingoLetters(k, goal) {
+    const word = 'БИНГО';
+    return h('span', { class: 'bg-letters' }, goal === 5 ? word.split('').map((c, i) => h('i', { class: i < k ? 'on' : '' }, c)) : h('b', null, k + ' из ' + goal));
+  }
+  function drawBingo(ctx) {
+    const { v } = ctx;
+    const out = h('div', { class: 'board', style: 'width:min(100%,460px)' });
+    if (v.phase === 'setup') {
+      if (ctx.readonly) return h('div', { class: 'board' }, h('p', { class: 'hint-text' }, 'Игроки расставляют числа.'));
+      if (v.ready[0]) {
+        out.append(h('p', { class: 'hint-text' }, 'Вы расставили числа. Ждём соперника.'), bingoGrid(v.board, [], null));
+        return out;
+      }
+      if (!ui.bgb || ui.bgb.length !== 25) ui.bgb = Array(25).fill(null);
+      const b = ui.bgb, cnt = b.filter((x) => x !== null).length;
+      const redo = () => ctx.redraw();
+      out.append(h('p', { class: 'hint-text' }, cnt < 25 ? 'Нажимайте на клетки: числа ставятся по порядку, следующее число ' + (cnt + 1) + '. Соперник ваше поле не увидит.' : 'Все числа расставлены. Нажмите «Готово».'),
+        h('div', { class: 'bg-grid' }, b.map((n, i) => h('button', { class: 'bg-cell' + (n !== null ? ' hit set' : ''), 'aria-label': 'Клетка ' + (i + 1),
+          onclick: () => { if (n === null && cnt < 25) { b[i] = cnt + 1; redo(); } else if (n === cnt) { b[i] = null; redo(); } else if (n !== null) ctx.toast('Убрать можно только последнее число'); } }, n === null ? '' : String(n)))),
+        h('div', { class: 'btns', style: 'justify-content:center;margin-top:12px' },
+          h('button', { class: 'btn', disabled: !cnt, onclick: () => { const i = b.indexOf(cnt); if (i >= 0) b[i] = null; redo(); } }, 'Отменить'),
+          h('button', { class: 'btn', disabled: !cnt, onclick: () => { ui.bgb = Array(25).fill(null); redo(); } }, 'Очистить'),
+          h('button', { class: 'btn', onclick: () => { ui.bgb = null; ctx.send({ random: true }); } }, 'Случайно'),
+          h('button', { class: 'btn primary', disabled: cnt < 25, onclick: () => { const bd = b.slice(); ui.bgb = null; ctx.send({ board: bd }); } }, 'Готово')));
+      return out;
+    }
+    const last = v.last ? v.last.n : null;
+    out.append(
+      h('div', { class: 'bg-lines' }, h('div', null, h('b', null, ctx.local || ctx.readonly ? 'Игрок 1' : 'Вы'), bingoLetters(v.myLines, v.goal)),
+        h('div', null, h('b', null, ctx.local || ctx.readonly ? 'Игрок 2' : 'Соперник'), bingoLetters(v.oppLines, v.goal))),
+      bingoGrid(v.board || Array.from({ length: 25 }, (_, i) => i + 1), v.called, { can: ctx.canMove, pick: (n) => ctx.send({ n }), last }),
+      v.called.length ? h('p', { class: 'hint-text' }, 'Названо: ' + v.called.slice(-12).join(', ')) : h('p', { class: 'hint-text' }, 'Называйте число, нажав на него на своём поле.'));
+    if (v.oppBoard) out.append(h('h4', { class: 'bc-h' }, 'Поле соперника'), bingoGrid(v.oppBoard, v.called, null));
+    return out;
   }
 
   /* ---------- виселица ---------- */
@@ -1224,7 +1320,7 @@
     return h('div', { class: 'board', style: 'width:min(100%,640px)' }, h('div', { class: 'table' }, opp, info, hand), btns);
   }
 
-  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang, boom: drawBoom, hex: drawHex, sim: drawSim, utt: drawUtt, knight: drawKnight, hundred: drawHundred, pig: drawPig, liars: drawLiars, wordle: drawWordle, fox: drawFox };
+  const DRAW = { ttt: drawTTT, c4: drawC4, reversi: drawReversi, checkers: drawCheckers, bs: drawBS, durak: drawDurak, gomoku: drawGomoku, dots: drawDots, rps: drawRps, bulls: drawBulls, domino: drawDomino, bj21: drawBJ, ladder: drawLadder, chess: drawChess, bus: drawBus, kalah: drawKalah, nim: drawNim, memory: drawMemory, mills: drawMills, hang: drawHang, boom: drawBoom, hex: drawHex, sim: drawSim, utt: drawUtt, knight: drawKnight, hundred: drawHundred, pig: drawPig, liars: drawLiars, wordle: drawWordle, fox: drawFox, bingo: drawBingo, weigh: drawWeigh };
 
   R.draw = function (el, ctx) {
     const key = ctx.game.id + JSON.stringify(ctx.v);

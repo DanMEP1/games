@@ -1806,7 +1806,124 @@ const handIdx = (hand, ref) => {
     view(s) { return { fox: s.fox.slice(), hounds: s.hounds.map((h) => h.slice()), turn: s.turn, over: s.over, winner: s.winner, last: s.last, moves: fxMoves(s, s.turn), back: !!s.back }; },
   };
 
-  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred', 'pig', 'liars', 'wordle', 'fox'];
+  /* ---------- Бинго ---------- */
+  const BG_LINES = [];
+  for (let i = 0; i < 5; i++) { BG_LINES.push([0, 1, 2, 3, 4].map((j) => i * 5 + j), [0, 1, 2, 3, 4].map((j) => j * 5 + i)); }
+  BG_LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+  const bgValid = (b) => Array.isArray(b) && b.length === 25 && b.every((x) => Number.isInteger(x) && x >= 1 && x <= 25) && new Set(b).size === 25;
+  const bgLines = (board, called) => (board ? BG_LINES.filter((l) => l.every((i) => called.includes(board[i]))).length : 0);
+  G.bingo = {
+    id: 'bingo',
+    title: 'Бинго',
+    blurb: 'Расставьте числа на своём поле и вычёркивайте названные.',
+    rules: 'Каждый игрок тайно расставляет числа от 1 до 25 по клеткам своего поля 5 на 5 (или берёт случайную расстановку). Потом игроки по очереди называют любое число, которого ещё не было: оно вычёркивается на полях у обоих. Строка, столбец или диагональ, где вычеркнуто всё, приносит одну букву слова Б-И-Н-Г-О. Побеждает тот, кто первым соберёт пять линий. Если у обоих пятая линия появилась от одного числа, ничья.',
+    seatLabels: null,
+    meta: ['luck guess', 'бинго числа поле лото'],
+    lines: BG_LINES, countLines: bgLines, valid: bgValid,
+    shuffleBoard() { const a = []; for (let i = 1; i <= 25; i++) a.push(i); return shuffle(a); },
+    free: (m) => !!(m && (m.board || m.random)),
+    init() { return { phase: 'setup', boards: [null, null], called: [], goal: 5, turn: 0, over: false, winner: null, last: null }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (!m) return 'Неверный ход';
+      if (s.phase === 'setup') {
+        if (s.boards[p]) return 'Вы уже расставили числа';
+        if (m.random) { const a = []; for (let i = 1; i <= 25; i++) a.push(i); s.boards[p] = shuffle(a); }
+        else if (bgValid(m.board)) s.boards[p] = m.board.slice();
+        else return 'Нужно расставить все числа от 1 до 25 по одному разу';
+        if (s.boards[0] && s.boards[1]) { s.phase = 'play'; s.turn = rnd(2); }
+        return null;
+      }
+      if (s.turn !== p) return 'Сейчас не ваш ход';
+      if (!int(m.n, 1, 25)) return 'Назовите число от 1 до 25';
+      if (s.called.includes(m.n)) return 'Это число уже называли';
+      s.called.push(m.n); s.last = { p, n: m.n };
+      G.bingo.settle(s, p);
+      if (!s.over) s.turn = 1 - p;
+      return null;
+    },
+    settle(s, p) {
+      if (s.phase !== 'play') return;
+      s.over = false; s.winner = null;
+      const a = bgLines(s.boards[0], s.called) >= s.goal, b = bgLines(s.boards[1], s.called) >= s.goal;
+      if (a && b) { s.over = true; s.winner = -1; } else if (a) { s.over = true; s.winner = 0; } else if (b) { s.over = true; s.winner = 1; }
+    },
+    view(s, p) {
+      return {
+        phase: s.phase, ready: [!!s.boards[p], !!s.boards[1 - p]], turn: s.turn, over: s.over, winner: s.winner, goal: s.goal,
+        called: s.called.slice(), board: s.boards[p] ? s.boards[p].slice() : null, last: s.last,
+        myLines: bgLines(s.boards[p], s.called), oppLines: bgLines(s.boards[1 - p], s.called), oppBoard: s.over ? s.boards[1 - p] : null,
+      };
+    },
+  };
+
+  /* ---------- Сколько весит? ---------- */
+  const WG_ITEMS = [
+    ['🍎', 'Яблоко среднее', 180], ['🍌', 'Банан с кожурой', 150], ['🍊', 'Апельсин', 200], ['🍋', 'Лимон', 100], ['🍉', 'Арбуз средний', 5000],
+    ['🥚', 'Куриное яйцо', 60], ['🥕', 'Морковь', 80], ['🥔', 'Картофелина', 150], ['🍞', 'Буханка хлеба', 450], ['🍫', 'Плитка шоколада', 100],
+    ['🥛', 'Стакан молока', 250], ['📱', 'Смартфон', 190], ['💻', 'Ноутбук', 1800], ['🎧', 'Большие наушники', 280], ['📖', 'Толстая книга в твёрдой обложке', 800],
+    ['⚽', 'Футбольный мяч', 430], ['🏀', 'Баскетбольный мяч', 600], ['🎾', 'Теннисный мяч', 58], ['🏐', 'Волейбольный мяч', 270], ['🔑', 'Ключ от квартиры', 10],
+    ['🪙', 'Монета в 10 рублей', 6], ['✏️', 'Карандаш', 6], ['🖊️', 'Шариковая ручка', 8], ['✂️', 'Ножницы', 90], ['🔨', 'Молоток', 600],
+    ['👟', 'Кроссовок', 300], ['🧦', 'Носок', 40], ['🧢', 'Бейсболка', 100], ['🎒', 'Пустой рюкзак', 800], ['☂️', 'Складной зонт', 400],
+    ['🚲', 'Велосипед', 12000], ['🐈', 'Домашняя кошка', 4500], ['🥄', 'Столовая ложка', 40], ['🍳', 'Сковорода', 1200], ['🫖', 'Электрочайник пустой', 1000],
+    ['🧴', 'Бутылка воды 0,5 л', 520], ['🍾', 'Полная бутылка шампанского', 1300], ['🥫', 'Банка зелёного горошка', 400], ['🧂', 'Пачка соли', 1000], ['🍚', 'Пачка риса', 900],
+    ['🧈', 'Пачка масла', 180], ['🪥', 'Зубная щётка', 20], ['🧼', 'Кусок мыла', 90], ['🔋', 'Батарейка АА', 24], ['🎸', 'Акустическая гитара', 2000],
+    ['🖥️', 'Монитор', 4000], ['⌚', 'Наручные часы', 80], ['🕶️', 'Солнечные очки', 30], ['🧱', 'Кирпич', 3500], ['🏋️', 'Гиря', 16000],
+    ['🎃', 'Тыква', 4000], ['🍍', 'Ананас', 1500], ['🥥', 'Кокос', 700], ['🍇', 'Гроздь винограда', 500], ['🍅', 'Помидор', 120],
+    ['🧅', 'Луковица', 100], ['🥦', 'Кочан брокколи', 300], ['🚗', 'Легковой автомобиль', 1500000], ['🐘', 'Африканский слон', 5000000], ['🪑', 'Деревянный стул', 5000],
+  ];
+  const wgFmt = (g) => (g >= 1000000 ? (Math.round(g / 10000) / 100) + ' т' : g >= 1000 ? (Math.round(g / 10) / 100) + ' кг' : g + ' г');
+  const wgErr = (g, t) => (g > 0 ? Math.abs(Math.log(g / t)) : 99);
+  const wgAcc = (g, t) => Math.max(0, Math.round(100 - 100 * Math.abs(g - t) / t));
+  G.weigh = {
+    id: 'weigh',
+    title: 'Сколько весит?',
+    blurb: 'Угадайте вес предмета: кто ближе, тот берёт раунд.',
+    rules: 'Показывается предмет, например яблоко или велосипед. Оба игрока тайно называют, сколько он весит (в граммах или килограммах). Кто ближе к настоящему весу, получает очко. Ближе считается по отношению, а не по разнице: ошибка в 100 г на яблоке серьёзнее, чем на арбузе. Игра идёт пять раундов, больше очков у того, кто выиграл больше раундов. В одиночной игре считается средняя точность.',
+    seatLabels: null,
+    meta: ['guess luck', 'вес предмета граммы килограммы взвешивать'],
+    items: WG_ITEMS, fmt: wgFmt, err: wgErr, acc: wgAcc,
+    init(prev) {
+      return { order: shuffle(WG_ITEMS.map((_, i) => i)), picks: [null, null], score: [0, 0], history: [], rounds: 5, w: null, turn: -1, over: false, winner: null, alone: !!(prev && prev.alone), total: 0 };
+    },
+    initAlone() { return G.weigh.init({ alone: true }); },
+    cur(s) { const it = WG_ITEMS[s.order[s.history.length % s.order.length]]; return { e: it[0], n: it[1], w: s.w || it[2] }; },
+    move(s, p, m) {
+      if (s.over) return 'Партия окончена';
+      if (s.alone && p !== 0) return 'В одиночной игре отвечает один игрок';
+      const g = m && Number(m.g);
+      if (!Number.isFinite(g) || g < 1 || g > 100000000) return 'Введите вес от 1 г до 100 т';
+      if (s.picks[p] !== null) return 'Вы уже назвали вес';
+      s.picks[p] = Math.round(g);
+      if (s.alone) { s.picks[1] = s.picks[0]; } else if (s.picks[0] === null || s.picks[1] === null) return null;
+      G.weigh.resolve(s);
+      return null;
+    },
+    resolve(s) {
+      const it = G.weigh.cur(s), a = s.picks[0], b = s.alone ? null : s.picks[1];
+      const ea = wgErr(a, it.w), eb = s.alone ? 99 : wgErr(b, it.w);
+      let w = s.alone ? 0 : Math.abs(ea - eb) < 1e-9 ? -1 : ea < eb ? 0 : 1;
+      s.history.push({ e: it.e, n: it.n, t: it.w, a, b, w });
+      s.picks = [null, null]; s.w = null;
+      if (s.alone) s.total += wgAcc(a, it.w); else if (w >= 0) s.score[w]++;
+      G.weigh.settle(s);
+    },
+    settle(s) {
+      if (s.history.length < s.rounds) return;
+      s.over = true;
+      s.winner = s.alone ? 0 : s.score[0] === s.score[1] ? -1 : s.score[0] > s.score[1] ? 0 : 1;
+    },
+    view(s, p) {
+      const it = G.weigh.cur(s);
+      return {
+        simul: true, turn: -1, over: s.over, winner: s.winner, score: s.score.slice(), round: Math.min(s.history.length + 1, s.rounds), rounds: s.rounds,
+        item: { e: it.e, n: it.n }, mine: s.picks[p], oppPicked: s.picks[1 - p] !== null, history: s.history, alone: !!s.alone,
+        avg: s.alone && s.history.length ? Math.round(s.total / s.history.length) : null,
+      };
+    },
+  };
+
+  G.order = ['ttt', 'c4', 'reversi', 'checkers', 'bs', 'durak', 'gomoku', 'dots', 'rps', 'bulls', 'domino', 'bj21', 'ladder', 'chess', 'bus', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred', 'pig', 'liars', 'wordle', 'fox', 'bingo', 'weigh'];
   root.Games = G;
   if (typeof module !== 'undefined' && module.exports) module.exports = G;
 })(typeof window !== 'undefined' ? window : globalThis);

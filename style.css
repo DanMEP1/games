@@ -538,3 +538,26 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 /* лиса и гончие */
 .fx-p { width: 74%; height: 74%; border-radius: 50%; display: grid; place-items: center; font: 800 1rem var(--font-display); color: #fff; animation: pop .24s ease-out; } .fx-p.fox { background: var(--p0); } .fx-p.hnd { background: var(--p1); }
 .kn-cell.lastm { box-shadow: inset 0 0 0 3px var(--accent); }
+
+/* бинго */
+.bg-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.bg-cell { aspect-ratio: 1; min-width: 0; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 700 clamp(1rem, 5.5vw, 1.5rem) var(--font-display); position: relative; transition: transform .12s, background .15s; }
+.bg-cell:not(:disabled) { cursor: pointer; } .bg-cell:not(:disabled):hover { transform: translateY(-2px); background: var(--board); }
+.bg-cell.hit { background: var(--board); color: var(--muted); text-decoration: line-through; text-decoration-thickness: 3px; text-decoration-color: var(--p0); }
+.bg-cell.set { color: var(--fg); text-decoration: none; background: var(--board-2); }
+.bg-cell.line { background: color-mix(in srgb, var(--accent) 35%, var(--board)); color: var(--fg); }
+.bg-cell.last { box-shadow: inset 0 0 0 3px var(--accent); }
+.bg-lines { display: flex; gap: 12px; justify-content: space-between; margin-bottom: 10px; } .bg-lines > div { display: grid; gap: 4px; }
+.bg-letters { display: inline-flex; gap: 4px; } .bg-letters i { font-style: normal; width: 1.7rem; height: 1.9rem; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font: 800 1rem var(--font-display); }
+.bg-letters i.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #1b1305); animation: pop .25s ease-out; }
+
+/* сколько весит */
+.wg-item { display: grid; justify-items: center; gap: 4px; padding: 14px 10px; margin: 10px 0 6px; border-radius: 14px; background: var(--board-2); animation: pop .35s ease both; }
+.wg-emoji { font-size: 76px; line-height: 1.1; }
+.wg-name { font: 700 18px/1.2 var(--font-display); text-align: center; }
+.wg-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+.wg-input { width: 9em; max-width: 100%; letter-spacing: 0; text-align: center; }
+.wg-units { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.wg-unit { border: 0; background: var(--panel); color: var(--fg); padding: 10px 14px; font: 700 14px var(--font-body); cursor: pointer; }
+.wg-unit.on { background: var(--accent); color: var(--accent-ink); }
+.wg-unit:disabled { opacity: .6; cursor: default; }

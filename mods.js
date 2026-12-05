@@ -21,7 +21,7 @@
     return { key, label: label.replace(/\s*\([^)]*\)/, (x) => (/\d-\d|\d+-\d+/.test(x) ? x : '')), type: 'num', min: w ? w[0] : min, max: w ? w[1] : max };
   };
   const sel = (key, label, options) => ({ key, label, type: 'select', options });
-  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred', 'pig', 'liars', 'wordle', 'fox'];
+  const TURN_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'bus', 'bs', 'gomoku', 'dots', 'bulls', 'domino', 'bj21', 'ladder', 'kalah', 'nim', 'memory', 'mills', 'hang', 'boom', 'hex', 'sim', 'utt', 'knight', 'hundred', 'pig', 'liars', 'wordle', 'fox', 'bingo'];
   const MISERE_GAMES = ['ttt', 'c4', 'reversi', 'checkers', 'chess', 'kalah', 'nim', 'mills', 'gomoku', 'dots'];
   const PENALTY = (g) => {
     if (g === 'durak') return [['cards', 'Взять 2 карты из колоды'], ['none', 'Без штрафа']];
@@ -410,6 +410,33 @@
     { id: 'play_fox', kind: 'action', title: 'Сходить за игрока', games: ['fox'], params: [SEAT, num('row', 'Куда: ряд (1-8)', 1, 8), num('col', 'Куда: колонка (1-8)', 1, 8), num('hound', 'Номер гончей (1-6, для гончих)', 1, 6)],
       desc: 'Лиса идёт на клетку; для гончих указывается и номер гончей (в порядке слева направо на старте).' },
 
+    /* ----- бинго ----- */
+    { id: 'bingo_reveal', kind: 'persistent', title: 'Показать игроку поле соперника', games: ['bingo'], params: [SEAT],
+      desc: 'Игрок видит, где у соперника стоят числа, и может выбирать числа, которые ему мешают.' },
+    { id: 'bingo_call', kind: 'action', title: 'Назвать число за обоих', games: ['bingo'], params: [num('k', 'Число (1-25)', 1, 25)],
+      desc: 'Число вычёркивается у обоих игроков, очередь не меняется. Итог пересчитывается.' },
+    { id: 'bingo_uncall', kind: 'action', title: 'Вернуть названное число', games: ['bingo'], params: [num('k', 'Число (1-25)', 1, 25)],
+      desc: 'Число снова считается неназванным и вычеркивание исчезает.' },
+    { id: 'bingo_shuffle', kind: 'action', title: 'Перемешать поле игрока', games: ['bingo'], params: [SEAT],
+      desc: 'Числа на поле игрока расставляются заново случайно, вычеркнутые числа остаются вычеркнутыми.' },
+    { id: 'bingo_goal', kind: 'action', title: 'Изменить, сколько линий нужно', games: ['bingo'], params: [num('lines', 'Линий для победы (1-12)', 1, 12)],
+      desc: 'Побеждает тот, кто первым соберёт столько линий.' },
+    /* ----- сколько весит ----- */
+    { id: 'weigh_reveal', kind: 'persistent', title: 'Показать игроку настоящий вес', games: ['weigh'], params: [SEAT],
+      desc: 'Игрок видит точный вес предмета и ответ соперника, если тот уже ответил.' },
+    { id: 'weigh_guess', kind: 'action', title: 'Назвать вес за игрока', games: ['weigh'], params: [SEAT, num('g', 'Вес в граммах', 1, 100000000)],
+      desc: 'Если соперник уже ответил, раунд сразу разыгрывается.' },
+    { id: 'weigh_next', kind: 'action', title: 'Показать другой предмет', games: ['weigh'], params: [],
+      desc: 'Текущий предмет заменяется следующим, ответы игроков сбрасываются, раунд не считается.' },
+    { id: 'weigh_set', kind: 'action', title: 'Изменить настоящий вес', games: ['weigh'], params: [num('g', 'Вес в граммах', 1, 100000000)],
+      desc: 'У текущего предмета меняется вес, по нему и определится победитель раунда.' },
+    { id: 'weigh_rounds', kind: 'action', title: 'Изменить число раундов', games: ['weigh'], params: [num('n', 'Раундов (1-20)', 1, 20)],
+      desc: 'Если уже сыграно не меньше раундов, игра заканчивается сразу.' },
+    { id: 'weigh_point', kind: 'action', title: 'Добавить очко игроку', games: ['weigh'], params: [SEAT, num('n', 'Сколько очков', 1, 5)],
+      desc: 'Очки идут в общий счёт игры.' },
+    { id: 'play_bingo', kind: 'action', title: 'Назвать число за игрока', games: ['bingo'], params: [SEAT, num('k', 'Число (1-25)', 1, 25)],
+      desc: 'Число называется по обычным правилам.' },
+
     /* ----- домино ----- */
     { id: 'dom_peek', kind: 'persistent', title: 'Показать игроку кости соперника', games: ['domino'], params: [SEAT],
       desc: 'Игрок видит все кости соперника.' },
@@ -472,13 +499,15 @@
   };
 
   const hasOver = (s) => s.over;
-  M.inSetup = (gameId, s) => (gameId === 'bs' || gameId === 'bulls' || gameId === 'hang') && s.phase !== 'play';
-  M.simul = (gameId) => gameId === 'rps';
+  M.inSetup = (gameId, s) => (gameId === 'bs' || gameId === 'bulls' || gameId === 'hang' || gameId === 'bingo') && s.phase !== 'play';
+  M.simul = (gameId) => gameId === 'rps' || gameId === 'weigh';
   /* Кто должен сходить: у «Камня, ножниц, бумаги» оба сразу. */
   M.autoSeats = (gameId, s) => {
     if (gameId === 'rps') return [0, 1].filter((p) => s.picks[p] === null);
+    if (gameId === 'weigh') return s.alone ? [0] : [0, 1].filter((p) => s.picks[p] === null);
     if (gameId === 'bulls' && s.phase === 'setup') return [0, 1].filter((p) => s.secrets[p] === null);
     if (gameId === 'hang' && s.phase === 'setup') return [s.setter];
+    if (gameId === 'bingo' && s.phase === 'setup') return [0, 1].filter((p) => !s.boards[p]);
     return [s.turn];
   };
 
@@ -643,6 +672,20 @@
       }).sort((a, b) => b[0] - a[0]);
       return { from: sc[0][1].from, to: sc[0][1].to };
     }
+    if (gameId === 'bingo') {
+      if (s.phase === 'setup') return s.boards[p] ? null : { random: true };
+      if (p !== s.turn) return null;
+      const b = s.boards[p], free = [];
+      for (let n = 1; n <= 25; n++) if (!s.called.includes(n)) free.push(n);
+      if (!free.length) return null;
+      const sc = free.map((n) => {
+        const i = b.indexOf(n);
+        let v = Math.random();
+        for (const l of g.lines) if (l.includes(i)) v += Math.pow(l.filter((j) => s.called.includes(b[j])).length, 2);
+        return [v, n];
+      }).sort((x, y) => y[0] - x[0]);
+      return { n: sc[0][1] };
+    }
     if (gameId === 'hex') {
       const N = g.N, b = s.board, cells = [];
       const nb = (r, c, who) => [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]].filter(([dr, dc]) => b[r + dr] && b[r + dr][c + dc] === who).length;
@@ -783,6 +826,7 @@
       return s.chains[p].length > 1 ? { back: true } : null;
     }
     if (gameId === 'rps') return s.picks[p] === null ? { pick: pick(['r', 's', 'p']) } : null;
+    if (gameId === 'weigh') return s.picks[p] === null ? { g: Math.max(1, Math.round(G.weigh.cur(s).w * Math.exp((Math.random() + Math.random() + Math.random() - 1.5) * 0.9))) } : null;
     if (gameId === 'bulls') {
       if (s.phase === 'setup') return s.secrets[p] === null ? { random: true } : null;
       const all = [];
@@ -858,6 +902,7 @@
     else if (gameId === 'utt') { v.cells = Array.from({ length: 9 }, () => Array(9).fill(null)); v.big = Array(9).fill(null); v.last = null; }
     else if (gameId === 'knight') { v.used = nulls(8, 8); v.moves = []; }
     else if (gameId === 'hundred') { v.total = 0; v.last = null; }
+    else if (gameId === 'bingo') { v.board = v.board && v.board.map(() => 0); v.called = []; v.last = null; v.myLines = 0; v.oppLines = 0; }
     else if (gameId === 'pig') { v.score = [0, 0]; v.pile = 0; v.die = null; }
     else if (gameId === 'liars') { v.myDice = v.myDice.map(() => 0); v.bid = null; v.last = null; }
     else if (gameId === 'wordle') { v.mine = []; v.opp = []; v.hints = []; }
@@ -895,6 +940,7 @@
       if (gameId === 'domino') v.oppHand = s.hands[1 - p].map((x) => x.slice());
       if (gameId === 'bulls') v.oppSecret = s.secrets[1 - p];
       if (gameId === 'rps') v.oppPick = s.picks[1 - p];
+      if (gameId === 'weigh') { v.truth = G.weigh.cur(s).w; v.oppGuess = s.picks[1 - p]; }
       if (gameId === 'ladder') v.oppChain = s.chains[1 - p].slice();
       if (gameId === 'memory') v.all = s.cards.slice();
       if (gameId === 'hang') v.word = s.word;
@@ -912,11 +958,13 @@
       else if (mod.id === 'bulls_reveal' && gameId === 'bulls' && seat === p) v.oppSecret = s.secrets[1 - p];
       else if (mod.id === 'bus_peek' && gameId === 'bus' && seat === p) v.next = s.deck.length ? { r: s.deck[s.deck.length - 1].r, s: s.deck[s.deck.length - 1].s } : null;
       else if (mod.id === 'hang_reveal' && gameId === 'hang' && p !== s.setter) v.word = s.word;
+      else if (mod.id === 'bingo_reveal' && gameId === 'bingo' && seat === p && s.phase === 'play') v.oppBoard = s.boards[1 - p].slice();
       else if (mod.id === 'liar_peek' && gameId === 'liars' && seat === p) v.oppDice = s.dice[1 - p].slice();
       else if (mod.id === 'wd_peek' && gameId === 'wordle' && seat === p) v.word = s.word;
       else if (mod.id === 'mem_peek' && gameId === 'memory' && seat === p) v.all = s.cards.slice();
       else if (mod.id === 'ladder_reveal' && gameId === 'ladder' && seat === p) v.oppChain = s.chains[1 - p].slice();
       else if (mod.id === 'rps_reveal' && gameId === 'rps' && seat === p) v.oppPick = s.picks[1 - p];
+      else if (mod.id === 'weigh_reveal' && gameId === 'weigh' && seat === p && !s.over) { v.truth = G.weigh.cur(s).w; v.oppGuess = s.picks[1 - p]; }
     }
     if (opts && opts.announce) v.modNotes = mods.map((m) => M.note(gameId, m));
     return v;
@@ -1113,6 +1161,11 @@
         s.score[a.seat] += a.n;
         if (s.score[a.seat] >= s.to) { s.over = true; s.winner = a.seat; }
         return null;
+      case 'weigh_guess': return G.weigh.move(s, a.seat, { g: a.g });
+      case 'weigh_next': s.order.push(s.order.shift()); s.picks = [null, null]; s.w = null; return null;
+      case 'weigh_set': s.w = a.g; return null;
+      case 'weigh_rounds': s.rounds = a.n; if (s.history.length >= a.n) G.weigh.settle(s); else if (s.over) { s.over = false; s.winner = null; } return null;
+      case 'weigh_point': s.score[a.seat] += a.n; return null;
       case 'rps_reverse': s._reverse = !s._reverse; return null;
       case 'bulls_hint': {
         if (s.phase !== 'play') return 'Числа ещё не загаданы';
@@ -1220,6 +1273,11 @@
         if (!h) return 'Нет гончей с таким номером';
         return playAs('fox', s, 1, { from: h.slice(), to: [a.row - 1, a.col - 1] });
       }
+      case 'bingo_call': if (s.phase !== 'play') return 'Игра ещё не началась'; if (!s.called.includes(a.k)) s.called.push(a.k); G.bingo.settle(s); return null;
+      case 'bingo_uncall': s.called = s.called.filter((x) => x !== a.k); G.bingo.settle(s); return null;
+      case 'bingo_shuffle': { if (!s.boards[a.seat]) return 'Игрок ещё не расставил числа'; s.boards[a.seat] = G.bingo.shuffleBoard(); G.bingo.settle(s); return null; }
+      case 'bingo_goal': s.goal = a.lines; G.bingo.settle(s); return null;
+      case 'play_bingo': return playAs('bingo', s, a.seat, { n: a.k });
       case 'hang_life': s.wrong = Math.max(0, s.wrong - a.n); return null;
       case 'hang_hit': { s.wrong = Math.min(G.hang.max, s.wrong + a.n); G.hang.settle(s); return null; }
       case 'hang_word': {
